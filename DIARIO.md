@@ -58,6 +58,16 @@ Wilson olhou o aplicativo e reforçou: a parte harmônica/notas/cifras está leg
 - Sem letra ainda, a folha e a caixa mostram aviso claro com o caminho (transcrever ou colar) — nada inventado, nenhuma letra buscada na internet, como sempre.
 - Testes (12/12): ordem das caixas na página, botão junto da música, demo Dó maior com letra fictícia (seções preservadas, cifra acima de cada verso, letra completa com nome da música), placeholder sem letra, escape de HTML, transcrição simulada e sintaxe dos dois scripts.
 
+## Evolução 24/12/2026 — música completa automática 🎤
+Wilson testou com áudio real dele e só saiu um pedacinho da letra. Ele quer a **música completa** transcrita, com a cifra em cima — e o fluxo automático: **ao subir a música, já fazer a leitura/transcrição total e mostrar embaixo a música com as cifras e as notas**, sem apertar botão extra.
+- **Automático ao subir**: análise de acordes/tom roda sozinha (já rodava) e a transcrição da letra começa junto, com a música tocando **desde o começo** em voz alta para o microfone ouvir a música inteira; aviso claro na tela do que está acontecendo e botão para parar. Se o navegador exigir um toque para liberar microfone/áudio, aparece **um botão grande e óbvio** ("Um toque para começar"). Demos não disparam microfone — só música subida pela pessoa.
+- **Contínuo de verdade**: o reconhecimento reinicia sozinho em cada pausa/erro de rede, sem limite de reinícios ao longo da música; palavras provisórias (interim) são guardadas ao fim de cada sessão para não perder trecho; no fim da música, continua ouvindo por alguns segundos para capturar os últimos versos antes de fechar.
+- **Sem duplicar**: junção inteligente dos pedaços — frase repetida pela reinicialização, reemissão mais longa da mesma frase e reinício com sobreposição de palavras colapsam numa só; refrão repetido mais tarde na música é mantido.
+- **Progresso ao vivo**: caixa verde mostrando quantos versos já foram capturados, quanto da música já foi ouvido e os últimos versos; a letra e a cifra vão aparecendo embaixo durante a música.
+- **Dicas na tela**: volume alto, sem fone, perto da caixa de som, ambiente quieto.
+- Reserva manual mantida; nada inventado, nenhuma letra buscada na internet.
+- Testes (15/15): transcrição simulada longa com várias sessões/pausas e duplicações de reinício — sem duplicar, refrão tardio mantido, tempos crescentes, cifra acima de cada verso; sintaxe dos dois scripts; fiação do início automático conferida. Limitação honesta: o reconhecimento em si depende do navegador/microfone e do volume/ruído — música com vocal claro e volume alto captura muito mais; conferir/editar continua parte do caminho.
+
 ## Próximos passos
 - Divulgar na AI Lounge junto aos outros projetos (agente principal, com tradução e aprovação de Wilson) e colher feedback de músicos/testadores.
 - Testar com músicas reais de Wilson (composições dele e feitas com IA) e ajustar a precisão.

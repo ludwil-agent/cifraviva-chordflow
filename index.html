@@ -34,6 +34,9 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px so
 .lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
 .lib .c{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;padding:8px;text-align:center}
 .mut{color:var(--mut)}.small{font-size:13px}
+#transcribeProgress{background:rgba(61,220,151,.10);border:1px solid var(--grn);border-radius:14px;padding:12px 14px;margin:10px 0;line-height:1.55}
+#transcribeProgress .verses{color:var(--mut);font-size:14px;white-space:pre-wrap}
+button.bigTap{font-size:22px!important;padding:20px 30px!important;width:100%}
 input[type=range]{accent-color:var(--acc)}
 .drop{border:2px dashed var(--line);border-radius:16px;padding:18px;text-align:center}
 .drop.over{border-color:var(--acc)}
@@ -131,7 +134,9 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 <button id="transcribeBtn" class="primary" data-i="transcribeBtn"></button>
 <span class="mut small" id="transcribeStatus"></span>
 </div>
+<div id="transcribeProgress" hidden></div>
 <p class="mut small" data-i="transcribeHint"></p>
+<p class="mut small" data-i="transcribeTips"></p>
 <textarea id="lyricsIn" data-i-ph="lyricsPh"></textarea>
 <div class="row"><button id="lyricsBtn" class="primary" data-i="syncLyrics"></button><span class="mut small" data-i="lyricsHint"></span></div>
 <div id="lyricsOut"></div>
@@ -516,11 +521,48 @@ function splitVerses(text,maxWords){
   }
   return out;
 }
+/* Browsers stop speech recognition at every pause and, on restart, often
+   re-emit the last phrase. Merge chunks without duplicating: exact repeats,
+   longer re-emissions of the same phrase and word-overlap restarts near in
+   time collapse into one; a chorus repeated later in the song is kept. */
+function normalizePhrase(t){
+  return String(t||"").toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9\s]/g," ")
+    .replace(/\s+/g," ").trim();
+}
+function mergeTranscriptChunk(results,chunk){
+  const text=String(chunk&&chunk.text||"").replace(/\s+/g," ").trim();
+  const out=(results||[]).map(r=>({text:r.text,at:r.at||0}));
+  if(!text)return out;
+  const at=chunk.at||0,norm=normalizePhrase(text);
+  if(!norm)return out;
+  const last=out[out.length-1];
+  if(last&&Math.abs(at-last.at)<=15){
+    const ln=normalizePhrase(last.text);
+    if(norm===ln)return out;
+    if(norm.startsWith(ln+" ")){last.text=text;return out}
+    if(ln.endsWith(" "+norm))return out;
+    const lw=ln.split(" "),nw=norm.split(" "),ow=text.split(" ");
+    let overlap=0;
+    for(let k=Math.min(lw.length,nw.length);k>=3;k--){
+      if(lw.slice(-k).join(" ")===nw.slice(0,k).join(" ")){overlap=k;break}
+    }
+    if(overlap){
+      const rest=ow.slice(overlap).join(" ").trim();
+      if(rest)out.push({text:rest,at});
+      return out;
+    }
+  }
+  out.push({text,at});
+  return out;
+}
 /* Assemble final recognition results [{text, at}] (at = seconds into the song)
    into editable lyrics + per-line start times for chord placement. */
 function assembleTranscript(results){
+  let merged=[];
+  for(const r of results||[])merged=mergeTranscriptChunk(merged,r);
   const lines=[],times=[];
-  for(const r of results||[]){
+  for(const r of merged){
     const verses=splitVerses(r&&r.text);
     verses.forEach((v,i)=>{
       lines.push(v);
@@ -545,7 +587,7 @@ function fullLyricsHTML(lyrics,title,emptyText,heading){
   }).join("")}
   return `<div class="fullLyrics"><h4>${escapeHtml(heading||"Lyrics")}${title?" — "+escapeHtml(title):""}</h4>${body}</div>`;
 }
-if(typeof module!=="undefined")module.exports={NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG,chordTones,buildMeasures,keySignature,sheetSVG,escapeHtml,buildCifraLines,usedChords,LYRIC_LANGS,speechRecognitionCtor,splitVerses,assembleTranscript,fullLyricsHTML};
+if(typeof module!=="undefined")module.exports={NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG,chordTones,buildMeasures,keySignature,sheetSVG,escapeHtml,buildCifraLines,usedChords,LYRIC_LANGS,speechRecognitionCtor,splitVerses,normalizePhrase,mergeTranscriptChunk,assembleTranscript,fullLyricsHTML};
 </script>
 <script>
 /* ============ UI ============ */
@@ -560,7 +602,12 @@ lyricsHint:"Lines are spread across the song and highlighted as it plays, with t
 lyricLang:"Lyric language",transcribeBtn:"🎤 Transcribe the lyrics automatically",transcribeStop:"⏹️ Stop transcription",
 transcribeHint:"Automatic transcription listens through the microphone: load the song, press the button and let it play out loud near the mic (headphones won't work), or sing it yourself. It works in any language — pick the lyric language above — including your own songs. Honest note: it is an estimate of what was heard, so check and edit the text below before generating the chord sheet. Nothing is fetched from the internet; if your browser has no speech recognition or it fails, just paste or type the lyrics manually — everything works the same.",
 transcribeUnsupported:"🎤 This browser has no speech recognition, so automatic transcription is not available here. No problem: paste or type the lyrics below and the chord sheet works exactly the same.",
-transcribeListening:"🎤 Listening… let the song play out loud near the microphone. Press stop when it ends.",
+transcribeListening:"🎤 Listening to the whole song… it restarts by itself at every pause, so nothing is lost. Press stop only if you want to interrupt.",
+transcribeAuto:"🎤 Song loaded — automatic reading started: the song plays from the beginning and the full lyrics are transcribed with the chords above. Press stop to interrupt.",
+transcribeTap:"👆 One tap to start: tap the big button below to allow the microphone and begin the automatic full-song transcription.",
+transcribeEnding:"🎤 Song ended — capturing the last verses…",
+transcribeProgress:"🎤 Captured {n} verse(s) so far · {time} of the song heard",
+transcribeTips:"To capture the whole song: volume up, no headphones, phone/computer close to the speaker, quiet room. The transcription restarts by itself at every pause until the song ends.",
 transcribeInterim:"Hearing: ",
 transcribeDone:"✅ Transcription ready below — check it, edit anything wrong, then sync. The chords were placed by the timing of each verse.",
 transcribeEmpty:"⚠️ I couldn't hear clear lyrics this time. Try again with the volume up in a quiet room — or paste/type the lyrics below, it works the same.",
@@ -597,7 +644,12 @@ lyricsHint:"Os versos são repartidos pela música e destacados enquanto toca, c
 lyricLang:"Idioma da letra",transcribeBtn:"🎤 Transcrever a letra automaticamente",transcribeStop:"⏹️ Parar a transcrição",
 transcribeHint:"A transcrição automática ouve pelo microfone: carregue a música, aperte o botão e deixe ela tocar em voz alta perto do microfone (com fone não funciona), ou cante você mesmo. Funciona em qualquer idioma — escolha o idioma da letra acima — inclusive música autoral. Aviso honesto: é uma estimativa do que foi ouvido, então confira e edite o texto abaixo antes de gerar a folha de cifra. Nada é buscado na internet; se o seu navegador não tiver reconhecimento de fala ou der problema, é só colar ou digitar a letra manualmente — tudo funciona igual.",
 transcribeUnsupported:"🎤 Este navegador não tem reconhecimento de fala, então a transcrição automática não está disponível aqui. Sem problema: cole ou digite a letra abaixo e a folha de cifra funciona exatamente igual.",
-transcribeListening:"🎤 Ouvindo… deixe a música tocar em voz alta perto do microfone. Aperte parar quando acabar.",
+transcribeListening:"🎤 Ouvindo a música inteira… a transcrição reinicia sozinha em cada pausa, sem perder nada. Aperte parar só se quiser interromper.",
+transcribeAuto:"🎤 Música carregada — leitura automática começou: a música toca desde o começo e a letra completa é transcrita com a cifra em cima. Aperte parar para interromper.",
+transcribeTap:"👆 Um toque para começar: aperte o botão grande abaixo para liberar o microfone e começar a transcrição automática da música completa.",
+transcribeEnding:"🎤 A música acabou — capturando os últimos versos…",
+transcribeProgress:"🎤 {n} verso(s) capturado(s) até agora · {time} da música ouvida",
+transcribeTips:"Para capturar a música completa: volume alto, sem fone de ouvido, celular/computador perto da caixa de som, ambiente quieto. A transcrição reinicia sozinha em cada pausa até a música acabar.",
 transcribeInterim:"Ouvindo: ",
 transcribeDone:"✅ Transcrição pronta abaixo — confira, edite o que estiver errado e sincronize. As cifras foram posicionadas pelo tempo de cada verso.",
 transcribeEmpty:"⚠️ Não consegui ouvir a letra com clareza desta vez. Tente de novo com o volume alto num lugar quieto — ou cole/digite a letra abaixo, funciona igual.",
@@ -656,7 +708,7 @@ $("trDown").onclick=()=>{transpose--;$("trVal").textContent=transpose;renderTime
 $("prog").onclick=e=>{if(!buffer)return;const r=e.target.getBoundingClientRect();
   const p=(e.clientX-r.left)/r.width*buffer.duration;playing?play(p):(offset=p,updateStage())};
 
-function loadSamples(samples,sr,name){
+function loadSamples(samples,sr,name,autoTranscribe){
   ensureCtx();$("status").textContent=T().analyzing;
   setTimeout(()=>{
     analysis=analyzeSamples(samples,sr);songName=name.replace(/\.[a-z0-9]+$/i,"");$("songTitle").value=songName;
@@ -670,6 +722,10 @@ function loadSamples(samples,sr,name){
     renderTimeline();renderSheet();syncLyrics();renderCifra();renderLyricsFull();
     $("status").textContent="🎵 "+name+" — "+T().ready;
     updateStage(true);
+    /* Wilson's flow: uploading a song starts the full reading by itself —
+       chords/key already analyzed above, lyric transcription begins with
+       playback from the beginning, lyrics + chords appear below. */
+    if(autoTranscribe)setTimeout(()=>startTranscription(true),350);
   },30);
 }
 const DEMOS=[["C","G","Am","F","C","G","Am","F"],["G","D","Em","C","G","D","Em","C"],["Am","F","C","G","Am","F","C","G"]];
@@ -680,7 +736,7 @@ async function loadFile(file){try{ensureCtx();$("status").textContent=T().analyz
   const ch=buf.getChannelData(0);let mono=ch;
   if(buf.numberOfChannels>1){const r=buf.getChannelData(1);mono=new Float32Array(ch.length);
     for(let i=0;i<ch.length;i++)mono[i]=(ch[i]+r[i])/2}
-  loadSamples(mono,buf.sampleRate,file.name);
+  loadSamples(mono,buf.sampleRate,file.name,true);
 }catch(e){$("status").textContent="⚠️ "+T().err}}
 $("file").onchange=e=>e.target.files[0]&&loadFile(e.target.files[0]);
 const drop=$("drop");
@@ -828,71 +884,152 @@ let transcribeMsgKey=speechRecognitionCtor(window)?"":"transcribeUnsupported";
 function renderTranscribeStatus(extra){
   $("transcribeStatus").textContent=(transcribeMsgKey?T()[transcribeMsgKey]:"")+(extra||"");
   $("transcribeBtn").textContent=transcribing?T().transcribeStop:T().transcribeBtn;
+  $("transcribeBtn").classList.toggle("bigTap",transcribeMsgKey==="transcribeTap"&&!transcribing);
 }
-let recognition=null,transcribing=false,transcriptResults=[],transcribeStartedAt=0,transcribeSongOffset=0,transcribeErrors=0,transcribeTimer=null;
-function finishTranscription(failed){
-  transcribing=false;clearInterval(transcribeTimer);transcribeTimer=null;
-  if(recognition){try{recognition.onresult=recognition.onerror=recognition.onend=null;recognition.stop()}catch(e){}recognition=null}
+let recognition=null,transcribing=false,transcriptResults=[],transcribeStartedAt=0,
+  transcribeErrors=0,transcribeTimer=null,restartTimer=null,endGraceTimer=null,
+  transcribeBaseLyrics="",lastInterim="",lastInterimAt=0,transcribeSessions=0;
+function transcribeNow(){return buffer?pos():(performance.now()-transcribeStartedAt)/1000}
+function renderTranscribeProgress(){
+  const box=$("transcribeProgress");if(!box)return;
   const built=assembleTranscript(transcriptResults);
+  const verses=built.lyrics?built.lyrics.split("\n"):[];
+  if(!transcribing&&!verses.length){box.hidden=true;return}
+  box.hidden=false;
+  const head=T().transcribeProgress.replace("{n}",verses.length).replace("{time}",fmt(transcribeNow()));
+  const tail=verses.slice(-3).join("\n");
+  box.innerHTML="<b>"+escapeHtml(head)+"</b>"+(tail?'<div class="verses">'+escapeHtml(tail)+"</div>":"");
+}
+function applyLiveTranscript(){
+  const built=assembleTranscript(transcriptResults);
+  fillingLyrics=true;
+  $("lyricsIn").value=transcribeBaseLyrics
+    ?transcribeBaseLyrics+(built.lyrics?"\n"+built.lyrics:"")
+    :built.lyrics;
+  fillingLyrics=false;
+  lyricTimes=transcribeBaseLyrics?null:built.times;
+  syncLyrics();renderCifra();renderLyricsFull();renderTranscribeProgress();
+  return built;
+}
+function captureInterim(){
+  if(lastInterim.trim()){
+    transcriptResults=mergeTranscriptChunk(transcriptResults,
+      {text:lastInterim.trim(),at:lastInterimAt});
+    lastInterim="";
+  }
+}
+function stopRecognition(){
+  clearTimeout(restartTimer);restartTimer=null;
+  clearTimeout(endGraceTimer);endGraceTimer=null;
+  clearInterval(transcribeTimer);transcribeTimer=null;
+  if(recognition){try{recognition.onresult=recognition.onerror=recognition.onend=null;
+    recognition.stop()}catch(e){}recognition=null}
+}
+function finishTranscription(failed){
+  if(!transcribing)return;
+  captureInterim();
+  transcribing=false;stopRecognition();
+  const built=applyLiveTranscript();
   if(built.lyrics.trim()){
-    fillingLyrics=true;
-    const existing=$("lyricsIn").value.trim();
-    $("lyricsIn").value=existing?existing+"\n"+built.lyrics:built.lyrics;
-    fillingLyrics=false;
-    /* timing only stays exact when the box held nothing but this transcription */
-    lyricTimes=existing?null:built.times;
     transcribeMsgKey="transcribeDone";
-    syncLyrics();renderCifra();renderLyricsFull();
     $("cifraCard").scrollIntoView({behavior:"smooth"});
   }else{
     transcribeMsgKey=failed?"transcribeFail":"transcribeEmpty";
     $("lyricsIn").focus();
   }
-  renderTranscribeStatus();
+  renderTranscribeStatus();renderTranscribeProgress();
 }
-$("transcribeBtn").onclick=()=>{
-  if(transcribing){finishTranscription(false);return}
+function startTranscription(auto){
   const Ctor=speechRecognitionCtor(window);
-  if(!Ctor){transcribeMsgKey="transcribeUnsupported";renderTranscribeStatus();$("lyricsIn").focus();return}
-  transcriptResults=[];transcribeErrors=0;transcribing=true;
-  transcribeStartedAt=performance.now();
-  transcribeSongOffset=buffer?pos():0;
-  /* play the loaded song out loud so the microphone can hear it */
-  if(buffer&&!playing)play(transcribeSongOffset>=buffer.duration?0:transcribeSongOffset);
+  if(!Ctor){transcribeMsgKey="transcribeUnsupported";renderTranscribeStatus();
+    if(!auto)$("lyricsIn").focus();return}
+  if(transcribing)stopRecognition();
+  transcriptResults=[];transcribeErrors=0;transcribeSessions=0;
+  lastInterim="";lastInterimAt=0;
+  transcribeBaseLyrics=auto?"":$("lyricsIn").value.trim();
+  if(auto){fillingLyrics=true;$("lyricsIn").value="";fillingLyrics=false;lyricTimes=null}
+  transcribing=true;transcribeStartedAt=performance.now();
+  /* play the loaded song from the beginning, out loud, so the microphone
+     hears the WHOLE song — automatic on upload, no extra button needed */
+  if(buffer)play(0);
   const startRec=()=>{
+    if(!transcribing)return;
+    transcribeSessions++;
     recognition=new Ctor();
     recognition.lang=$("lyricLang").value;
     recognition.continuous=true;recognition.interimResults=true;
+    recognition.maxAlternatives=1;
     recognition.onresult=e=>{
+      transcribeErrors=0;
       let interim="";
       for(let i=e.resultIndex;i<e.results.length;i++){
-        const r=e.results[i],text=r[0]&&r[0].transcript||"";
+        const r=e.results[i],text=(r[0]&&r[0].transcript||"").trim();
+        if(!text)continue;
         if(r.isFinal){
-          if(text.trim())transcriptResults.push({text:text.trim(),
-            at:transcribeSongOffset+(performance.now()-transcribeStartedAt)/1000});
-        }else interim+=text;
+          const at=lastInterim?lastInterimAt:Math.max(0,transcribeNow()-1.2);
+          transcriptResults=mergeTranscriptChunk(transcriptResults,{text,at});
+          lastInterim="";
+          applyLiveTranscript();
+        }else{
+          if(!lastInterim)lastInterimAt=Math.max(0,transcribeNow()-0.4);
+          interim+=text+" ";
+        }
       }
-      renderTranscribeStatus(interim?" "+T().transcribeInterim+interim.trim():"");
+      if(interim.trim())lastInterim=interim.trim();
+      renderTranscribeStatus(interim.trim()?" "+T().transcribeInterim+interim.trim():"");
+      renderTranscribeProgress();
     };
     recognition.onerror=e=>{
-      if(e.error==="no-speech"||e.error==="aborted")return; /* onend will restart */
-      transcribeErrors++;
-      if(e.error==="not-allowed"||e.error==="service-not-allowed"||e.error==="audio-capture"||transcribeErrors>=3){
-        finishTranscription(true);
+      /* pauses and network hiccups: onend restarts us, nothing is lost */
+      if(e.error==="no-speech"||e.error==="aborted"||e.error==="network")return;
+      if(e.error==="not-allowed"||e.error==="service-not-allowed"){
+        /* browser wants a tap / mic permission: make that one tap obvious */
+        captureInterim();transcribing=false;stopRecognition();
+        transcribeMsgKey=transcriptResults.length?"transcribeDone":"transcribeTap";
+        applyLiveTranscript();renderTranscribeStatus();return;
       }
+      if(e.error==="audio-capture"||e.error==="language-not-supported"){
+        finishTranscription(true);return;
+      }
+      transcribeErrors++;
+      if(transcribeErrors>=6)finishTranscription(true);
     };
     recognition.onend=()=>{
-      /* browsers stop after silence: restart while the user hasn't stopped */
-      if(transcribing&&transcribeErrors<3){try{startRec()}catch(err){finishTranscription(true)}}
+      recognition=null;
+      if(!transcribing)return;
+      /* session ended at a pause: keep any interim words, restart at once */
+      captureInterim();applyLiveTranscript();
+      restartTimer=setTimeout(()=>{try{startRec()}catch(err){
+        restartTimer=setTimeout(()=>{try{startRec()}catch(e2){finishTranscription(true)}},800);
+      }},300);
     };
-    try{recognition.start()}catch(err){finishTranscription(true)}
+    try{recognition.start()}catch(err){
+      restartTimer=setTimeout(()=>{try{startRec()}catch(e2){
+        transcribing=false;transcribeMsgKey="transcribeTap";renderTranscribeStatus();
+      }},600);
+    }
   };
-  transcribeMsgKey="transcribeListening";renderTranscribeStatus();
+  transcribeMsgKey=auto?"transcribeAuto":"transcribeListening";
+  renderTranscribeStatus();renderTranscribeProgress();
   startRec();
-  /* stop on our own when the song ends */
+  /* watch the song: at the end, keep listening a few seconds for the
+     last verses to flush, then finish with the complete lyrics below */
   transcribeTimer=setInterval(()=>{
-    if(transcribing&&buffer&&!playing&&pos()>=buffer.duration-0.2)finishTranscription(false);
+    if(!transcribing)return;
+    renderTranscribeProgress();
+    if(buffer&&!playing&&pos()>=buffer.duration-0.2&&!endGraceTimer){
+      transcribeMsgKey="transcribeEnding";renderTranscribeStatus();
+      endGraceTimer=setTimeout(()=>finishTranscription(false),3500);
+    }
+    if(buffer&&playing&&endGraceTimer){
+      clearTimeout(endGraceTimer);endGraceTimer=null;
+      transcribeMsgKey="transcribeListening";renderTranscribeStatus();
+    }
   },600);
+}
+$("transcribeBtn").onclick=()=>{
+  if(transcribing){finishTranscription(false);return}
+  startTranscription(false);
 };
 $("songTitle").oninput=e=>{songName=e.target.value;renderSheet();renderCifra();renderLyricsFull()};
 function highlightLyric(p){if(!lyricLines.length||!analysis)return;
