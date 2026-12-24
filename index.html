@@ -46,7 +46,14 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 .folha .meta{color:#444;font-size:14px;margin-bottom:6px}
 .folha .batida{float:right;text-align:right;color:#333;font-size:13px;border:1px solid #ddd;border-radius:10px;padding:8px 12px}
 .folha .sec{font-weight:800;font-family:system-ui,sans-serif;margin:20px 0 6px;font-size:18px}
-.folha .ln2{margin:14px 0 2px}
+.folha .ln2{margin:14px 0 2px;border-radius:10px;padding:2px 8px;transition:background .15s}
+.folha .ln2.on{background:#fff3d6;outline:3px solid #ffb347}
+.folha .ln2.on .lyr{font-weight:700}
+.folha .chords span{cursor:pointer}
+.folha .chords span.on{background:#d40000;color:#fff;border-radius:6px;padding:0 5px}
+#correctBox{background:rgba(255,92,168,.10);border:1px solid var(--acc2);border-radius:14px;padding:14px;margin-top:12px}
+#correctBox .grid2{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#guitarOut{font-size:34px;font-weight:900}
 .folha .chords{position:relative;height:27px}
 .folha .chords span{position:absolute;color:#d40000;font-weight:800;font-family:system-ui,sans-serif;font-size:19px;white-space:nowrap;line-height:1.2}
 .folha .lyr{font-size:21px;line-height:1.35;white-space:pre-wrap}
@@ -112,8 +119,11 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 <div class="row" style="justify-content:center;margin:14px 0">
 <button id="playBtn" class="primary" style="font-size:20px;padding:14px 28px">▶</button>
 <button id="backBtn">⏪ 5s</button>
+<button id="playAlongBtn" data-i="playAlong"></button>
+<button id="wrongBtn" data-i="wrongChord"></button>
 </div>
 <progress id="prog" value="0" max="100"></progress>
+<div id="correctBox" hidden></div>
 </section>
 
 <!-- FIELD 1: chords over the lyrics -->
@@ -121,7 +131,8 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 <h2 data-i="cifraH"></h2>
 <div class="row"><label><span data-i="songName"></span> <input type="text" id="songTitle" style="background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:15px;min-width:220px"></label>
 <button id="transcribeBtn" class="primary" data-i="transcribeBtn"></button>
-<button id="cifraPdf" class="primary" data-i="cifraPdf"></button></div>
+<button id="cifraPdf" class="primary" data-i="cifraPdf"></button>
+<label class="small mut"><span data-i="motor"></span> <select id="motorSel"><option value="base" data-i="motorFast"></option><option value="small" data-i="motorPrecise"></option></select></label></div>
 <p class="mut small" id="transcribeStatus"></p>
 <div id="transcribeProgress" hidden></div>
 <progress id="transcribeBar" value="0" max="100" hidden style="width:100%"></progress>
@@ -173,6 +184,9 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 <div class="stat" style="text-align:left"><span data-i="tuner"></span>
 <div class="row" style="margin-top:10px"><button id="tunerBtn" data-i="tunerStart"></button><b id="tunerOut" style="font-size:22px">—</b></div>
 <p class="mut small" data-i="tunerHint"></p></div>
+<div class="stat" style="text-align:left"><span data-i="guitarBox"></span>
+<div class="row" style="margin-top:10px"><button id="guitarBtn" data-i="guitarStart"></button><b id="guitarOut">—</b></div>
+<p class="mut small" id="guitarHint" data-i="guitarHint"></p></div>
 </div>
 </div>
 </section>
@@ -464,7 +478,7 @@ function buildCifraLines(lyrics,segments,duration,transpose,lineTimes){
     for(const seg of segments||[]){
       if(seg.start>=t0-0.01&&seg.start<t1-0.01){
         const frac=Math.min(0.97,Math.max(0,(seg.start-t0)/(t1-t0)));
-        chords.push({chord:transposeChord(seg.chord,transpose),at:frac,
+        chords.push({chord:transposeChord(seg.chord,transpose),at:frac,seg:(segments||[]).indexOf(seg),
           start:seg.start,dur:Math.max(0,Math.min(seg.end,t1)-seg.start)});
       }
     }
@@ -474,9 +488,9 @@ function buildCifraLines(lyrics,segments,duration,transpose,lineTimes){
     if(cur&&(!chords.length||chords[0].at>0.08)){
       const name=transposeChord(cur.chord,transpose);
       if(!chords.length||chords[0].chord!==name)
-        chords.unshift({chord:name,at:0,start:t0,dur:Math.max(0,Math.min(cur.end,t1)-t0)});
+        chords.unshift({chord:name,at:0,seg:(segments||[]).indexOf(cur),start:t0,dur:Math.max(0,Math.min(cur.end,t1)-t0)});
     }
-    return{text,section:false,chords:layoutLineChords(cleanLineChords(chords,text),text)};
+    return{text,section:false,t0,t1,chords:layoutLineChords(cleanLineChords(chords,text),text)};
   });
 }
 function usedChords(segments,transpose){const seen=[];
@@ -560,7 +574,8 @@ function assembleTranscript(results){
       times.push(Math.max(0,(r.at||0)+i*2));
     });
   }
-  return{lyrics:lines.join("\n"),times};
+  const cleaned=cleanVerses(lines,times);
+  return{lyrics:cleaned.lines.join("\n"),times:cleaned.times};
 }
 /* Full written lyrics (the song's story), below the chords and in the PDFs.
    Only what the person transcribed from the audio or pasted themselves —
@@ -738,7 +753,106 @@ function chooseProbeLanguage(candidates){
   }
   return bestScore<=-100?null:best;
 }
-if(typeof module!=="undefined")module.exports={cleanLineChords,layoutLineChords,prettySongTitle,langScores,detectLyricLanguage,scoreTranscriptForLanguage,chooseProbeLanguage,WHISPER_MODEL,WHISPER_LANGS,whisperLang,resampleTo16k,planWhisperWindows,segmentsFromWhisper,NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG,chordTones,buildMeasures,keySignature,sheetSVG,escapeHtml,buildCifraLines,usedChords,LYRIC_LANGS,speechRecognitionCtor,splitVerses,normalizePhrase,mergeTranscriptChunk,assembleTranscript,fullLyricsHTML};
+
+/* ============ Extra motor: transcript cleanup (Wilson, 2026-12-24) ============
+   The Whisper motor that downloads to the phone stays; this second motor
+   cleans its writing: punctuation, capitals, stutter/repetition and
+   hallucination removal, broken verses joined. It never invents words and
+   never fetches lyrics from the internet. If the person pastes their own
+   lyrics, matchLyricsToTimes aligns them to the transcription timing —
+   the pasted words win, the timing comes from what was heard. */
+const CONNECTORS=new Set(["de","que","e","para","pra","com","em","no","na","do","da","a","o","the","and","to","of","in","my","your","y","en","la","el","un","una"]);
+function cleanVerseText(text){
+  let t=String(text||"").replace(/\s+/g," ").trim();
+  t=t.replace(/\[[^\]]*\]|\([^)]*\)/g," ").replace(/\s+/g," ").trim();
+  t=t.replace(/\s+([,.;:!?…])/g,"$1").replace(/([,;:])\1+/g,"$1");
+  /* stutter: same word 3+ times in a row collapses to one */
+  t=t.replace(/\b(\S+)(?:\s+\1){2,}\b/gi,"$1");
+  /* doubled word at verse start ("eu eu quero") is a recognition stutter */
+  t=t.replace(/^(\S+)\s+\1\s+/i,"$1 ");
+  t=t.replace(/[,;:]+$/,"").trim();
+  if(t)t=t[0].toUpperCase()+t.slice(1);
+  return t;
+}
+function cleanVerses(lines,times){
+  const items=[];
+  (lines||[]).forEach((raw,i)=>{
+    const text=cleanVerseText(raw);
+    if(!text)return;
+    if(HALLUCINATIONS.includes(normalizePhrase(text).replace(/[.!?…]+$/,"").trim()))return;
+    items.push({text,at:times&&times[i]!=null?times[i]:null,lowerStart:/^\s*[a-zà-ÿ]/.test(String(raw||""))});
+  });
+  /* join broken verses: line ends on a connector, or next line starts
+     lowercase and the joined verse still fits */
+  const joined=[];
+  for(const it of items){
+    const prev=joined[joined.length-1];
+    if(prev){
+      const prevWords=prev.text.split(" "),words=it.text.split(" ");
+      const endsConnector=CONNECTORS.has(normalizePhrase(prevWords[prevWords.length-1]));
+      const nextLower=it.lowerStart;
+      if((endsConnector||nextLower)&&prevWords.length+words.length<=13
+         &&!/[.!?…]$/.test(prev.text)){
+        prev.text=prev.text+" "+it.text[0].toLowerCase()+it.text.slice(1);
+        continue;
+      }
+    }
+    joined.push({...it});
+  }
+  /* Whisper loop: 3+ identical verses in a row collapse to one
+     (a chorus sung twice in a row is kept) */
+  const out=[];
+  for(let i=0;i<joined.length;i++){
+    let run=1;
+    while(i+run<joined.length
+      &&normalizePhrase(joined[i+run].text)===normalizePhrase(joined[i].text))run++;
+    if(run>=3){out.push(joined[i]);i+=run-1}
+    else out.push(joined[i]);
+  }
+  return{lines:out.map(x=>x.text),times:out.map(x=>x.at)};
+}
+/* Pasted lyrics win; transcription supplies timing. Each pasted line takes
+   the time of the best-matching transcribed line, in order. */
+function matchLyricsToTimes(pastedLines,transcribedLines,times){
+  const sung=(pastedLines||[]).filter(x=>x.trim()&&!/^\s*\[.*\]\s*$/.test(x));
+  const heard=(transcribedLines||[]).map((t,i)=>({words:new Set(normalizePhrase(t).split(" ").filter(Boolean)),at:times&&times[i]!=null?times[i]:0}));
+  const out=[];let from=0;
+  sung.forEach((line,idx)=>{
+    const words=normalizePhrase(line).split(" ").filter(Boolean);
+    let best=-1,bestScore=0;
+    for(let j=from;j<heard.length;j++){
+      const hit=words.filter(w=>heard[j].words.has(w)).length;
+      const score=words.length?hit/words.length:0;
+      if(score>bestScore){bestScore=score;best=j}
+    }
+    if(best>=0&&bestScore>=0.3){out.push(heard[best].at);from=best+1}
+    else out.push(out.length?out[out.length-1]+2:idx*2);
+  });
+  return out;
+}
+/* Optional bigger motor for whoever wants more precision (free, local).
+   Base is the default that already downloads to the phone; small is ~3x
+   the download and slower, but hears sung words better. */
+const WHISPER_MODELS={base:"Xenova/whisper-base",small:"Xenova/whisper-small"};
+/* ============ Play along / check (Ryan's idea, Wilson approved) ============
+   The composer plays along, spots a wrong chord in one tap and corrects
+   it right there; the correction stays in the sheet and the PDF. */
+function applyChordCorrection(segments,idx,newChord){
+  return (segments||[]).map((s,i)=>i===idx?{...s,chord:newChord,corrected:true}:{...s});
+}
+/* Guitar box: note from frequency (tuner math, pure) */
+function noteFromFreq(freq){
+  if(!freq||freq<40||freq>2000)return null;
+  const midiFloat=69+12*Math.log2(freq/440),midi=Math.round(midiFloat);
+  return{name:NOTES[((midi%12)+12)%12],octave:Math.floor(midi/12)-1,
+    cents:Math.round((midiFloat-midi)*100),midi};
+}
+/* Chord guess from a chroma vector, with honest strength 0..1 */
+function chordFromChroma(chroma){
+  const m=matchChord(chroma||new Array(12).fill(0));
+  return{chord:m.name,strength:Math.max(0,Math.min(1,m.score))};
+}
+if(typeof module!=="undefined")module.exports={cleanLineChords,layoutLineChords,prettySongTitle,langScores,detectLyricLanguage,scoreTranscriptForLanguage,chooseProbeLanguage,WHISPER_MODEL,WHISPER_LANGS,whisperLang,resampleTo16k,planWhisperWindows,segmentsFromWhisper,NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG,chordTones,buildMeasures,keySignature,sheetSVG,escapeHtml,buildCifraLines,usedChords,LYRIC_LANGS,speechRecognitionCtor,splitVerses,normalizePhrase,mergeTranscriptChunk,assembleTranscript,fullLyricsHTML,cleanVerseText,cleanVerses,matchLyricsToTimes,WHISPER_MODELS,applyChordCorrection,noteFromFreq,chordFromChroma};
 </script>
 <script>
 /* ============ UI ============ */
@@ -784,7 +898,13 @@ transcribeHere:"✍️ Transcribe the lyrics",
 lyricsFullH:"📜 Full lyrics — written below the chords",
 lyricsFullHint:"The song's own words, written out in full: transcribed automatically from the audio file or pasted by you, in any language. Nothing is invented or fetched from the internet — upload the song and they appear here and below the chords.",
 lyricsPdf:"🖨️ Save full lyrics as PDF / print",fullLyrics:"Full lyrics",
-extrasBtn:"🎸 All chords & tools — tap to open",mySong:"My song",detectingLang:"🌎 Detecting the song language…",detectedLang:"🌎 Lyric language: {lang} (locked — change above if wrong, then transcribe again)",lyricsEdit:"Lyrics (check and edit — the chords above update as you type):",noLyricsYet:"📝 The lyrics are not written here yet. Upload the audio file and they are transcribed automatically from the file — or paste/type the lyrics in the lyrics box. As soon as they exist, the words appear written below the chords here, in the full-lyrics box, and in the PDFs."},
+extrasBtn:"🎸 All chords & tools — tap to open",
+playAlong:"🎸 Play along / check",playAlongOn:"🎸 Playing along — tap to stop",wrongChord:"⚠️ Wrong chord",
+correctTitle:"Fix this chord",correctHint:"Tap the right chord — the correction stays in the sheet and the PDF.",correctCancel:"Cancel",corrected:"✅ Chord corrected to {chord} — saved in the sheet and PDF.",noChordNow:"Press play first, then tap when the wrong chord sounds.",
+motor:"Motor",motorFast:"Fast (~80 MB)",motorPrecise:"Precise (~240 MB, slower)",
+guitarBox:"🎸 Guitar box — note & chord you are playing",guitarStart:"Listen to my guitar",guitarStop:"Stop",
+guitarHint:"Play your violão/guitar near the microphone: the note and the chord you are playing appear here, to check by ear. Audio stays on your device.",
+guitarListening:"Listening… play a chord 🎶",matchedLyrics:"✅ Your pasted lyrics were matched to the transcription timing — your words win.",mySong:"My song",detectingLang:"🌎 Detecting the song language…",detectedLang:"🌎 Lyric language: {lang} (locked — change above if wrong, then transcribe again)",lyricsEdit:"Lyrics (check and edit — the chords above update as you type):",noLyricsYet:"📝 The lyrics are not written here yet. Upload the audio file and they are transcribed automatically from the file — or paste/type the lyrics in the lyrics box. As soon as they exist, the words appear written below the chords here, in the full-lyrics box, and in the PDFs."},
 pt:{tagline:"Jogue qualquer música — sua, feita com IA, qualquer uma — e veja cifras, tom, andamento e letra em sincronia, com a teoria musical explicada para iniciante. Tudo é analisado localmente no seu navegador: grátis, privado, sem upload.",
 drop:"🎵 Arraste um arquivo de áudio aqui (mp3, wav, ogg…)",choose:"Escolher música",orDemo:"ou teste uma demonstração:",
 privacy:"🔒 Seu arquivo nunca sai do aparelho. A análise é honesta: as cifras são estimadas do áudio — confie no medidor de confiança e use o ouvido como juiz final.",
@@ -826,7 +946,13 @@ transcribeHere:"✍️ Transcrever a letra",
 lyricsFullH:"📜 Letra completa — escrita abaixo das cifras",
 lyricsFullHint:"A própria letra da música, a história dela, escrita por inteiro: transcrita automaticamente do arquivo de áudio ou colada por você, em qualquer idioma. Nada é inventado nem buscado na internet — suba a música e ela aparece aqui e abaixo das cifras.",
 lyricsPdf:"🖨️ Salvar letra completa em PDF / imprimir",fullLyrics:"Letra completa",
-extrasBtn:"🎸 Todos os acordes e ferramentas — toque para abrir",mySong:"Minha música",detectingLang:"🌎 Detectando o idioma da música…",detectedLang:"🌎 Idioma da letra: {lang} (travado — troque acima se errar e transcreva de novo)",lyricsEdit:"Letra (confira e edite — as cifras acima atualizam enquanto digita):",noLyricsYet:"📝 A letra ainda não está escrita aqui. Suba o arquivo de áudio e ela é transcrita automaticamente do arquivo — ou cole/digite a letra na caixa da letra. Assim que ela existir, as palavras aparecem escritas abaixo das cifras aqui, na caixa da letra completa e nos PDFs."}};
+extrasBtn:"🎸 Todos os acordes e ferramentas — toque para abrir",
+playAlong:"🎸 Tocar junto / conferir",playAlongOn:"🎸 Tocando junto — toque para parar",wrongChord:"⚠️ Acorde errado",
+correctTitle:"Corrigir este acorde",correctHint:"Toque no acorde certo — a correção fica na folha e no PDF.",correctCancel:"Cancelar",corrected:"✅ Acorde corrigido para {chord} — salvo na folha e no PDF.",noChordNow:"Aperte o play primeiro e toque quando o acorde errado soar.",
+motor:"Motor",motorFast:"Rápido (~80 MB)",motorPrecise:"Preciso (~240 MB, mais lento)",
+guitarBox:"🎸 Caixinha do violão — nota e acorde que você está tocando",guitarStart:"Ouvir meu violão",guitarStop:"Parar",
+guitarHint:"Toque seu violão/guitarra perto do microfone: a nota e o acorde que você está tocando aparecem aqui, para conferir de ouvido. O áudio fica no seu aparelho.",
+guitarListening:"Ouvindo… toque um acorde 🎶",matchedLyrics:"✅ Sua letra colada foi batida com o tempo da transcrição — suas palavras vencem.",mySong:"Minha música",detectingLang:"🌎 Detectando o idioma da música…",detectedLang:"🌎 Idioma da letra: {lang} (travado — troque acima se errar e transcreva de novo)",lyricsEdit:"Letra (confira e edite — as cifras acima atualizam enquanto digita):",noLyricsYet:"📝 A letra ainda não está escrita aqui. Suba o arquivo de áudio e ela é transcrita automaticamente do arquivo — ou cole/digite a letra na caixa da letra. Assim que ela existir, as palavras aparecem escritas abaixo das cifras aqui, na caixa da letra completa e nos PDFs."}};
 let lang="en";const T=()=>I18N[lang];
 function applyLang(){document.querySelectorAll("[data-i]").forEach(el=>el.textContent=T()[el.dataset.i]||"");
   document.querySelectorAll("[data-i-ph]").forEach(el=>el.placeholder=T()[el.dataset.iPh]||"");
@@ -834,6 +960,8 @@ function applyLang(){document.querySelectorAll("[data-i]").forEach(el=>el.textCo
   document.documentElement.lang=lang==="en"?"en":"pt-BR";
   const st=document.getElementById("songTitle");if(st)st.placeholder=T().mySong;
   buildLyricLangs();
+  const pab=document.getElementById("playAlongBtn");
+  if(pab)pab.textContent=playAlong?T().playAlongOn:T().playAlong;
 /* editing the lyrics by hand invalidates transcription timing (equal slices return) */
 let fillingLyrics=false;
 $("lyricsIn").addEventListener("input",()=>{if(!fillingLyrics)lyricTimes=null;renderCifra()});renderDetectedLang();
@@ -903,7 +1031,7 @@ drop.addEventListener("drop",e=>{const f=e.dataTransfer.files[0];f&&loadFile(f)}
 
 function renderTimeline(){if(!analysis)return;
   $("timeline").innerHTML=analysis.segments.map((s,i)=>
-    `<div class="seg" data-i="${i}"><b>${transposeChord(s.chord,transpose)}</b><small>${fmt(s.start)}</small></div>`).join("");
+    `<div class="seg" data-i="${i}"><b>${transposeChord(s.chord,transpose)}${s.corrected?" ✎":""}</b><small>${fmt(s.start)}</small></div>`).join("");
   document.querySelectorAll(".seg").forEach(el=>el.onclick=()=>{
     const p=analysis.segments[+el.dataset.i].start;playing?play(p):(offset=p,updateStage())});
 }
@@ -914,6 +1042,7 @@ function updateStage(force){
   if(!analysis||!buffer)return;const p=pos(),i=currentSeg(p);
   $("stTime").textContent=fmt(p)+" / "+fmt(buffer.duration);
   $("prog").value=buffer.duration?100*p/buffer.duration:0;
+  highlightPlayAlong(p);
   if(i===lastSeg&&!force)return;lastSeg=i;
   document.querySelectorAll(".seg").forEach((el,j)=>el.classList.toggle("on",j===i));
   const seg=analysis.segments[i],next=analysis.segments[i+1];
@@ -955,8 +1084,8 @@ function cifraHTML(){
     body=lines.map(l=>{
       if(l.section)return `<div class="sec">${escapeHtml(l.text)}</div>`;
       if(!l.text)return `<div style="height:14px"></div>`;
-      const chords=l.chords.map(c=>`<span style="left:${c.left.toFixed(1)}%">${escapeHtml(c.chord)}</span>`).join("");
-      return `<div class="ln2"><div class="chords">${chords}</div><div class="lyr">${escapeHtml(l.text)}</div></div>`;
+      const chords=l.chords.map(c=>`<span style="left:${c.left.toFixed(1)}%" data-seg="${c.seg}" data-start="${c.start}">${escapeHtml(c.chord)}</span>`).join("");
+      return `<div class="ln2" data-t0="${l.t0||0}" data-t1="${l.t1||0}"><div class="chords">${chords}</div><div class="lyr">${escapeHtml(l.text)}</div></div>`;
     }).join("");
   }else{
     const prog=analysis.segments.map(seg=>transposeChord(seg.chord,transpose));
@@ -972,7 +1101,9 @@ function cifraHTML(){
 ${body}<div class="diags">${diags}</div></div>`;
 }
 function renderCifra(){const card=$("cifraCard");if(!analysis){card.hidden=true;return}
-  card.hidden=false;$("cifraOut").innerHTML=cifraHTML()}
+  card.hidden=false;$("cifraOut").innerHTML=cifraHTML();
+  document.querySelectorAll("#cifraOut .chords span[data-seg]").forEach(el=>
+    el.onclick=()=>openCorrection(+el.dataset.seg))}
 $("cifraPdf").onclick=()=>{if(!analysis)return;
   const w=window.open("","_blank");if(!w){window.print();return}
   w.document.write(`<!DOCTYPE html><html lang="${lang}"><head><meta charset="UTF-8"><title>${escapeHtml(songName||T().mySong)}</title>
@@ -1158,7 +1289,7 @@ function startTranscription(auto){
    No microphone, no playback. Model downloads once (~80 MB) and stays
    cached on the device; afterwards free and offline. Honest fallback:
    paste/type the lyrics manually — everything works the same. */
-let fileTranscribing=false,fileCancel=false,whisperPipe=null,whisperLoading=null;
+let fileTranscribing=false,fileCancel=false,whisperPipe=null,whisperLoading=null,whisperModelKey="base";
 function setFileProgress(pct,text){
   const box=$("transcribeProgress"),bar=$("transcribeBar");
   box.hidden=false;bar.hidden=false;
@@ -1171,13 +1302,15 @@ function setFileProgress(pct,text){
     (tail?'<div class="verses">'+escapeHtml(tail)+"</div>":"");
 }
 async function getWhisper(onPct){
-  if(whisperPipe)return whisperPipe;
+  const want=$("motorSel")?$("motorSel").value:"base";
+  if(whisperPipe&&whisperModelKey===want)return whisperPipe;
+  if(whisperModelKey!==want){whisperPipe=null;whisperLoading=null;whisperModelKey=want}
   if(!whisperLoading){
     whisperLoading=(async()=>{
       const mod=await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/+esm");
       if(mod.env){mod.env.useBrowserCache=true;mod.env.allowLocalModels=false}
       const files={};
-      const pipe=await mod.pipeline("automatic-speech-recognition",WHISPER_MODEL,{
+      const pipe=await mod.pipeline("automatic-speech-recognition",WHISPER_MODELS[whisperModelKey]||WHISPER_MODEL,{
         dtype:"q8",device:"wasm",
         progress_callback:ev=>{
           if(ev&&ev.status==="progress"&&ev.file){
@@ -1203,6 +1336,7 @@ async function startFileTranscription(auto){
   if(transcribing)finishTranscription(false);
   fileTranscribing=true;fileCancel=false;
   transcriptResults=[];transcribeBaseLyrics="";
+  const referenceLyrics=$("lyricsIn").value.trim();
   fillingLyrics=true;$("lyricsIn").value="";fillingLyrics=false;lyricTimes=null;
   transcribeMsgKey=auto?"transcribeAuto":"transcribeListening";
   renderTranscribeStatus();
@@ -1257,7 +1391,17 @@ async function startFileTranscription(auto){
       applyLiveTranscript();
       await new Promise(r=>setTimeout(r,30)); /* let the screen breathe */
     }
-    const built=applyLiveTranscript();
+    let built=applyLiveTranscript();
+    if(referenceLyrics&&built.lyrics.trim()){
+      /* person pasted their own lyrics: their words win, timing is
+         matched from the transcription — nothing fetched, nothing invented */
+      const pasted=referenceLyrics.split("\n");
+      lyricTimes=matchLyricsToTimes(pasted,built.lyrics.split("\n"),built.times);
+      fillingLyrics=true;$("lyricsIn").value=referenceLyrics;fillingLyrics=false;
+      renderCifra();
+      built={lyrics:referenceLyrics,times:lyricTimes};
+      $("status").textContent=T().matchedLyrics;
+    }
     if(built.lyrics.trim()){
       transcribeMsgKey="transcribeDone";
       setFileProgress(100,T().transcribeDone);
@@ -1325,6 +1469,97 @@ $("tunerBtn").onclick=async()=>{if(tunerOn)return;
       requestAnimationFrame(loop)};
     loop();
   }catch(e){$("tunerOut").textContent="🎤 ✖"}};
+
+/* ---- play along / check: lyrics & chords move in time, big highlight,
+   one tap marks a wrong chord and fixes it right there (Ryan's idea) ---- */
+let playAlong=false,lastLineEl=null,correctSeg=-1,wasPlaying=false;
+function highlightPlayAlong(p){
+  if(!playAlong)return;
+  const lines=document.querySelectorAll("#cifraOut .ln2[data-t0]");
+  let cur=null;
+  lines.forEach(el=>{const on=p>=+el.dataset.t0&&p<+el.dataset.t1;
+    el.classList.toggle("on",on);if(on)cur=el});
+  document.querySelectorAll("#cifraOut .chords span[data-start]").forEach(el=>{
+    const seg=analysis&&analysis.segments[+el.dataset.seg];
+    el.classList.toggle("on",!!seg&&p>=seg.start&&p<seg.end)});
+  if(cur&&cur!==lastLineEl){lastLineEl=cur;
+    cur.scrollIntoView({behavior:"smooth",block:"center"})}
+}
+$("playAlongBtn").onclick=()=>{
+  playAlong=!playAlong;lastLineEl=null;
+  $("playAlongBtn").textContent=playAlong?T().playAlongOn:T().playAlong;
+  $("playAlongBtn").classList.toggle("primary",playAlong);
+  if(playAlong&&buffer&&!playing)play(offset>=buffer.duration?0:offset);
+  if(!playAlong)document.querySelectorAll("#cifraOut .on").forEach(el=>el.classList.remove("on"));
+};
+function openCorrection(idx){
+  if(!analysis||idx<0||!analysis.segments[idx]){$("status").textContent=T().noChordNow;return}
+  correctSeg=idx;wasPlaying=playing;if(playing)stop();
+  const seg=analysis.segments[idx];
+  const field=harmonicField(analysis.key.root,analysis.key.mode).map(x=>transposeChord(x.chord,transpose));
+  const all=[];NOTES.forEach(n=>{all.push(transposeChord(n,transpose));all.push(transposeChord(n+"m",transpose))});
+  const opts=[...new Set([...field,...all])];
+  const box=$("correctBox");box.hidden=false;
+  box.innerHTML=`<b>⚠️ ${T().correctTitle}: ${escapeHtml(transposeChord(seg.chord,transpose))}</b>
+    <div class="mut small">${T().correctHint}</div>
+    <div class="grid2">${opts.map(c=>`<button data-fix="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("")}
+    <button id="correctCancel">${T().correctCancel}</button></div>`;
+  box.scrollIntoView({behavior:"smooth",block:"center"});
+  box.querySelectorAll("[data-fix]").forEach(b=>b.onclick=()=>{
+    const picked=b.dataset.fix;
+    analysis.segments=applyChordCorrection(analysis.segments,correctSeg,
+      transposeChord(picked,-transpose));
+    box.hidden=true;lastSeg=-2;
+    renderTimeline();renderSheet();renderCifra();updateStage(true);
+    $("status").textContent=T().corrected.replace("{chord}",picked);
+    if(wasPlaying)play(pos());
+  });
+  $("correctCancel").onclick=()=>{box.hidden=true;if(wasPlaying)play(pos())};
+}
+$("wrongBtn").onclick=()=>{
+  const i=buffer?currentSeg(pos()):-1;
+  if(i<0){$("status").textContent=T().noChordNow;return}
+  openCorrection(i);
+};
+/* ---- guitar box: microphone hears the note & chord being played ---- */
+let guitarOn=false,guitarStream=null,guitarTimer=null;
+$("guitarBtn").onclick=async()=>{
+  if(guitarOn){guitarOn=false;clearInterval(guitarTimer);
+    if(guitarStream)guitarStream.getTracks().forEach(t=>t.stop());
+    $("guitarBtn").textContent=T().guitarStart;$("guitarOut").textContent="—";return}
+  try{
+    ensureCtx();
+    guitarStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const src=actx.createMediaStreamSource(guitarStream),an=actx.createAnalyser();
+    an.fftSize=8192;src.connect(an);
+    const td=new Float32Array(an.fftSize),fd=new Float32Array(an.frequencyBinCount);
+    guitarOn=true;$("guitarBtn").textContent=T().guitarStop;
+    $("guitarOut").textContent=T().guitarListening;
+    guitarTimer=setInterval(()=>{
+      if(!guitarOn)return;
+      an.getFloatTimeDomainData(td);
+      let rms=0;for(let i=0;i<td.length;i+=4)rms+=td[i]*td[i];
+      rms=Math.sqrt(rms/(td.length/4));
+      if(rms<0.01)return; /* silence: keep last reading */
+      let bestLag=0,best=0;
+      for(let lag=20;lag<1200;lag++){let sm=0;
+        for(let i=0;i<td.length-lag;i+=2)sm+=td[i]*td[i+lag];
+        if(sm>best){best=sm;bestLag=lag}}
+      const note=bestLag?noteFromFreq(actx.sampleRate/bestLag):null;
+      an.getFloatFrequencyData(fd);
+      const chroma=new Array(12).fill(0),binHz=actx.sampleRate/an.fftSize;
+      for(let bin=1;bin<fd.length;bin++){const f=bin*binHz;
+        if(f<55||f>4200)continue;
+        const mag=Math.pow(10,fd[bin]/20);
+        const midi=Math.round(69+12*Math.log2(f/440));
+        chroma[((midi%12)+12)%12]+=mag}
+      const sum=chroma.reduce((a,b)=>a+b,0)||1;
+      const guess=chordFromChroma(chroma.map(x=>x/sum));
+      $("guitarOut").textContent=(note?note.name+note.octave+" · ":"")
+        +guess.chord+" ("+Math.round(guess.strength*100)+"%)";
+    },140);
+  }catch(e){$("guitarOut").textContent="🎤 ✖";guitarOn=false}
+};
 $("extrasBtn").onclick=()=>{const b=$("extrasBox");b.hidden=!b.hidden;
   if(!b.hidden){renderField();renderLibrary();renderTimeline();updateStage(true)}};
 applyLang();

@@ -59,3 +59,9 @@ Tudo é analisado **localmente no seu navegador**: nada é enviado para servidor
 **Limite honesto:** detectar cifra de áudio é estimativa, não mágica. O medidor de confiança mostra quanto confiar — o ouvido é o juiz final. A partitura é a transcrição estimada dos acordes, não nota por nota de cada instrumento.
 
 Feedback de músicos, iniciantes e professores é muito bem-vindo! Projeto aberto de **Wilson de Jesus (Ludwil Unity)**, São Paulo.
+
+**New — Play along / check (a beta tester's idea, approved by Wilson):** tap "🎸 Play along / check" and the song plays while chords and lyrics move in time with a big highlight on the current verse and chord — made for screen-recording while you play along on guitar. As the composer, you know instantly if a chord is wrong: one tap on "⚠️ Wrong chord" (or on the chord itself in the sheet) opens the correction right there, and the fixed chord stays in the sheet and the PDF.
+
+**New — Guitar box:** in the tools, the microphone hears your violão/guitar and shows the note and chord you are playing in real time, to check by ear.
+
+**New — extra cleanup motor for the transcription:** the Whisper motor that downloads to the phone stays; a second motor cleans its writing (punctuation, capitals, stutter/repetition and hallucination removal, broken verses joined). Paste your own lyrics before transcribing and they win — the app only matches them to the transcription timing. Nothing is fetched from the internet. A "Precise" motor option (bigger model, ~240 MB, slower) is there for whoever wants more accuracy.
