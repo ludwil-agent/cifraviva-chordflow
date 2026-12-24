@@ -126,6 +126,12 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 
 <section class="card">
 <h2 data-i="lyricsH"></h2>
+<div class="row">
+<label><span data-i="lyricLang"></span> <select id="lyricLang"></select></label>
+<button id="transcribeBtn" class="primary" data-i="transcribeBtn"></button>
+<span class="mut small" id="transcribeStatus"></span>
+</div>
+<p class="mut small" data-i="transcribeHint"></p>
 <textarea id="lyricsIn" data-i-ph="lyricsPh"></textarea>
 <div class="row"><button id="lyricsBtn" class="primary" data-i="syncLyrics"></button><span class="mut small" data-i="lyricsHint"></span></div>
 <div id="lyricsOut"></div>
@@ -418,17 +424,24 @@ function escapeHtml(t){return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;
    song; a chord lands above the character proportional to its start time.
    Section lines like [Chorus] / [Refrão] carry no chord. Works for lyrics in
    any language — the person pastes their own lyrics; nothing is fetched. */
-function buildCifraLines(lyrics,segments,duration,transpose){
+function buildCifraLines(lyrics,segments,duration,transpose,lineTimes){
   transpose=transpose||0;
   const raw=String(lyrics||"").split("\n").map(x=>x.replace(/\s+$/,""));
   const lines=raw.filter((x,i)=>x.trim()||raw[i-1]&&raw[i-1].trim());
   const sung=lines.filter(x=>x.trim()&&!/^\s*\[.*\]\s*$/.test(x));
   if(!sung.length||!duration)return lines.map(text=>({text,section:/^\s*\[.*\]\s*$/.test(text),chords:[]}));
+  /* lineTimes (optional): start time of each sung line, from auto-transcription.
+     When present and matching, chords land by real timing; otherwise lines
+     are spread in equal slices across the song. */
+  const timed=Array.isArray(lineTimes)&&lineTimes.length===sung.length;
   let sungIdx=0;
   return lines.map(text=>{
     if(/^\s*\[.*\]\s*$/.test(text))return{text:text.trim(),section:true,chords:[]};
     if(!text.trim())return{text:"",section:false,chords:[]};
-    const t0=duration*sungIdx/sung.length,t1=duration*(sungIdx+1)/sung.length;sungIdx++;
+    const t0=timed?Math.max(0,Math.min(duration,lineTimes[sungIdx])):duration*sungIdx/sung.length;
+    const t1=timed?(sungIdx+1<sung.length?Math.max(t0+0.1,lineTimes[sungIdx+1]):duration)
+      :duration*(sungIdx+1)/sung.length;
+    sungIdx++;
     const chords=[];
     for(const seg of segments||[]){
       if(seg.start>=t0-0.01&&seg.start<t1-0.01){
@@ -436,9 +449,12 @@ function buildCifraLines(lyrics,segments,duration,transpose){
         chords.push({chord:transposeChord(seg.chord,transpose),at:frac});
       }
     }
-    if(!chords.length){ /* chord ringing from before the line starts */
-      const cur=(segments||[]).filter(seg=>seg.start<=t0).pop();
-      if(cur)chords.push({chord:transposeChord(cur.chord,transpose),at:0});
+    /* chord already ringing when the line starts also belongs above its first
+       syllable, unless a new chord lands right at the start */
+    const cur=(segments||[]).filter(seg=>seg.start<=t0).pop();
+    if(cur&&(!chords.length||chords[0].at>0.08)){
+      const name=transposeChord(cur.chord,transpose);
+      if(!chords.length||chords[0].chord!==name)chords.unshift({chord:name,at:0});
     }
     return{text,section:false,chords};
   });
@@ -447,7 +463,49 @@ function usedChords(segments,transpose){const seen=[];
   for(const seg of segments||[]){const c=transposeChord(seg.chord,transpose||0);
     if(!seen.includes(c))seen.push(c)}
   return seen}
-if(typeof module!=="undefined")module.exports={NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG,chordTones,buildMeasures,keySignature,sheetSVG,escapeHtml,buildCifraLines,usedChords};
+/* ============ Auto lyric transcription (browser speech recognition) ============
+   Honest by design: it transcribes only what the microphone actually hears
+   (the song playing out loud, or the person singing). Nothing is fetched
+   from the internet and no lyric is invented. If the browser has no speech
+   recognition, or it fails / comes back empty, the fallback is pasting or
+   typing the lyrics manually — the chord sheet works exactly the same. */
+const LYRIC_LANGS=[["pt-BR","Português 🇧🇷"],["en-US","English 🇺🇸"],["es-ES","Español 🇪🇸"],
+  ["fr-FR","Français 🇫🇷"],["it-IT","Italiano 🇮🇹"],["de-DE","Deutsch 🇩🇪"],
+  ["ja-JP","日本語 🇯🇵"],["ko-KR","한국어 🇰🇷"]];
+function speechRecognitionCtor(win){
+  if(!win)return null;
+  return win.SpeechRecognition||win.webkitSpeechRecognition||null;
+}
+/* Split one recognized chunk into verse lines: by sentence punctuation first,
+   then long lines are wrapped at ~9 words so the cifra sheet stays readable. */
+function splitVerses(text,maxWords){
+  maxWords=maxWords||9;
+  const parts=String(text||"").replace(/\s+/g," ").trim()
+    .replace(/([.!?…])\s+/g,"$1\n").replace(/[,;]\s+(?=[A-ZÀ-ÖØ-Þ])/g,"\n")
+    .split("\n").map(s=>s.trim()).filter(Boolean);
+  const out=[];
+  for(const part of parts){
+    const words=part.split(" ");
+    if(words.length<=maxWords){out.push(part);continue}
+    for(let i=0;i<words.length;i+=maxWords)out.push(words.slice(i,i+maxWords).join(" "));
+  }
+  return out;
+}
+/* Assemble final recognition results [{text, at}] (at = seconds into the song)
+   into editable lyrics + per-line start times for chord placement. */
+function assembleTranscript(results){
+  const lines=[],times=[];
+  for(const r of results||[]){
+    const verses=splitVerses(r&&r.text);
+    verses.forEach((v,i)=>{
+      lines.push(v);
+      /* spread sub-verses of one chunk evenly over ~2s each */
+      times.push(Math.max(0,(r.at||0)+i*2));
+    });
+  }
+  return{lyrics:lines.join("\n"),times};
+}
+if(typeof module!=="undefined")module.exports={NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG,chordTones,buildMeasures,keySignature,sheetSVG,escapeHtml,buildCifraLines,usedChords,LYRIC_LANGS,speechRecognitionCtor,splitVerses,assembleTranscript};
 </script>
 <script>
 /* ============ UI ============ */
@@ -459,6 +517,14 @@ key:"Key",confidence:"Confidence",time:"Time",speed:"Speed",transpose:"Transpose
 diagram:"Guitar / violão diagram",theory:"Why this chord? (theory)",
 lyricsH:"📝 Lyrics in sync",lyricsPh:"Paste the lyrics here, one verse per line…",syncLyrics:"Sync lyrics with chords",
 lyricsHint:"Lines are spread across the song and highlighted as it plays, with the chord above each line.",
+lyricLang:"Lyric language",transcribeBtn:"🎤 Transcribe the lyrics automatically",transcribeStop:"⏹️ Stop transcription",
+transcribeHint:"Automatic transcription listens through the microphone: load the song, press the button and let it play out loud near the mic (headphones won't work), or sing it yourself. It works in any language — pick the lyric language above — including your own songs. Honest note: it is an estimate of what was heard, so check and edit the text below before generating the chord sheet. Nothing is fetched from the internet; if your browser has no speech recognition or it fails, just paste or type the lyrics manually — everything works the same.",
+transcribeUnsupported:"🎤 This browser has no speech recognition, so automatic transcription is not available here. No problem: paste or type the lyrics below and the chord sheet works exactly the same.",
+transcribeListening:"🎤 Listening… let the song play out loud near the microphone. Press stop when it ends.",
+transcribeInterim:"Hearing: ",
+transcribeDone:"✅ Transcription ready below — check it, edit anything wrong, then sync. The chords were placed by the timing of each verse.",
+transcribeEmpty:"⚠️ I couldn't hear clear lyrics this time. Try again with the volume up in a quiet room — or paste/type the lyrics below, it works the same.",
+transcribeFail:"⚠️ Transcription stopped (microphone permission or recognition error). Nothing was invented — paste or type the lyrics below and everything works the same.",
 fieldH:"🎼 Harmonic field (chords of the key)",fieldHint:"These are the chords that naturally belong to the key. I = home (tonic), IV = lift (subdominant), V = tension that wants to resolve home (dominant).",
 libraryH:"🎸 Chord library",toolsH:"🧰 Beginner tools",metronome:"Metronome",tuner:"Tuner (microphone)",tunerStart:"Start tuner",
 tunerHint:"Play one string at a time. Audio stays on your device.",
@@ -483,6 +549,14 @@ key:"Tom",confidence:"Confiança",time:"Tempo",speed:"Velocidade",transpose:"Tra
 diagram:"Diagrama de violão/guitarra",theory:"Por que esse acorde? (teoria)",
 lyricsH:"📝 Letra em sincronia",lyricsPh:"Cole a letra aqui, um verso por linha…",syncLyrics:"Sincronizar letra com as cifras",
 lyricsHint:"Os versos são repartidos pela música e destacados enquanto toca, com a cifra acima de cada verso.",
+lyricLang:"Idioma da letra",transcribeBtn:"🎤 Transcrever a letra automaticamente",transcribeStop:"⏹️ Parar a transcrição",
+transcribeHint:"A transcrição automática ouve pelo microfone: carregue a música, aperte o botão e deixe ela tocar em voz alta perto do microfone (com fone não funciona), ou cante você mesmo. Funciona em qualquer idioma — escolha o idioma da letra acima — inclusive música autoral. Aviso honesto: é uma estimativa do que foi ouvido, então confira e edite o texto abaixo antes de gerar a folha de cifra. Nada é buscado na internet; se o seu navegador não tiver reconhecimento de fala ou der problema, é só colar ou digitar a letra manualmente — tudo funciona igual.",
+transcribeUnsupported:"🎤 Este navegador não tem reconhecimento de fala, então a transcrição automática não está disponível aqui. Sem problema: cole ou digite a letra abaixo e a folha de cifra funciona exatamente igual.",
+transcribeListening:"🎤 Ouvindo… deixe a música tocar em voz alta perto do microfone. Aperte parar quando acabar.",
+transcribeInterim:"Ouvindo: ",
+transcribeDone:"✅ Transcrição pronta abaixo — confira, edite o que estiver errado e sincronize. As cifras foram posicionadas pelo tempo de cada verso.",
+transcribeEmpty:"⚠️ Não consegui ouvir a letra com clareza desta vez. Tente de novo com o volume alto num lugar quieto — ou cole/digite a letra abaixo, funciona igual.",
+transcribeFail:"⚠️ A transcrição parou (permissão do microfone ou erro do reconhecimento). Nada foi inventado — cole ou digite a letra abaixo e tudo funciona igual.",
 fieldH:"🎼 Campo harmônico (acordes do tom)",fieldHint:"São os acordes que pertencem naturalmente ao tom. I = casa (tônica), IV = elevação (subdominante), V = tensão que quer voltar para casa (dominante).",
 libraryH:"🎸 Biblioteca de acordes",toolsH:"🧰 Ferramentas do iniciante",metronome:"Metrônomo",tuner:"Afinador (microfone)",tunerStart:"Ligar afinador",
 tunerHint:"Toque uma corda por vez. O áudio fica no seu aparelho.",
@@ -504,11 +578,15 @@ let lang="en";const T=()=>I18N[lang];
 function applyLang(){document.querySelectorAll("[data-i]").forEach(el=>el.textContent=T()[el.dataset.i]||"");
   document.querySelectorAll("[data-i-ph]").forEach(el=>el.placeholder=T()[el.dataset.iPh]||"");
   document.getElementById("langBtn").textContent=lang==="en"?"EN 🇺🇸":"PT 🇧🇷";
-  document.documentElement.lang=lang==="en"?"en":"pt-BR";renderField();renderLibrary();renderSheet();renderCifra();updateStage(true)}
+  document.documentElement.lang=lang==="en"?"en":"pt-BR";
+  if(!lyricLangTouched)$("lyricLang").value=lang==="en"?"en-US":"pt-BR";
+  renderTranscribeStatus();
+  renderField();renderLibrary();renderSheet();renderCifra();updateStage(true)}
 document.getElementById("langBtn").onclick=()=>{lang=lang==="en"?"pt":"en";applyLang()};
 
 /* player state */
 let actx=null,buffer=null,source=null,playing=false,startedAt=0,offset=0,analysis=null,transpose=0,raf=null,songName="";
+let lyricTimes=null; /* per-verse start times when lyrics came from auto-transcription */
 const $=id=>document.getElementById(id);
 function ensureCtx(){if(!actx)actx=new(window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume();return actx}
 function fmt(s){s=Math.max(0,Math.floor(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
@@ -608,7 +686,7 @@ function cifraHTML(){
   if(!analysis)return"";
   const title=escapeHtml(songName||"CifraViva 🎸 ChordFlow");
   const keyName=NOTES[((analysis.key.root+transpose)%12+12)%12];
-  const lines=buildCifraLines($("lyricsIn").value,analysis.segments,analysis.duration,transpose);
+  const lines=buildCifraLines($("lyricsIn").value,analysis.segments,analysis.duration,transpose,lyricTimes);
   const hasLyrics=lines.some(l=>l.text&&!l.section);
   let body="";
   if(hasLyrics){
@@ -654,14 +732,95 @@ function syncLyrics(){
   lyricLines=raw;const out=$("lyricsOut");
   if(!raw.length||!analysis){out.innerHTML="";return}
   const dur=analysis.duration;
-  out.innerHTML=raw.map((ln,i)=>{const t=dur*i/raw.length;
+  const timed=Array.isArray(lyricTimes)&&lyricTimes.length===raw.length;
+  out.innerHTML=raw.map((ln,i)=>{const t=timed?lyricTimes[i]:dur*i/raw.length;
     const seg=analysis.segments[currentSeg(t)];
     return `<div class="ln" data-t="${t}"><span class="ch">${seg?transposeChord(seg.chord,transpose):""}</span> ${ln.replace(/</g,"&lt;")}</div>`}).join("");
 }
 $("lyricsBtn").onclick=()=>{syncLyrics();renderCifra()};
+/* editing the lyrics by hand invalidates transcription timing (equal slices return) */
+let fillingLyrics=false;
+$("lyricsIn").addEventListener("input",()=>{if(!fillingLyrics)lyricTimes=null});
+/* ---- automatic lyric transcription (Web Speech API, honest fallback) ---- */
+$("lyricLang").innerHTML=LYRIC_LANGS.map(([v,label])=>`<option value="${v}">${label}</option>`).join("");
+$("lyricLang").value="en-US";
+let lyricLangTouched=false;
+$("lyricLang").onchange=()=>{lyricLangTouched=true};
+let transcribeMsgKey=speechRecognitionCtor(window)?"":"transcribeUnsupported";
+function renderTranscribeStatus(extra){
+  $("transcribeStatus").textContent=(transcribeMsgKey?T()[transcribeMsgKey]:"")+(extra||"");
+  $("transcribeBtn").textContent=transcribing?T().transcribeStop:T().transcribeBtn;
+}
+let recognition=null,transcribing=false,transcriptResults=[],transcribeStartedAt=0,transcribeSongOffset=0,transcribeErrors=0,transcribeTimer=null;
+function finishTranscription(failed){
+  transcribing=false;clearInterval(transcribeTimer);transcribeTimer=null;
+  if(recognition){try{recognition.onresult=recognition.onerror=recognition.onend=null;recognition.stop()}catch(e){}recognition=null}
+  const built=assembleTranscript(transcriptResults);
+  if(built.lyrics.trim()){
+    fillingLyrics=true;
+    const existing=$("lyricsIn").value.trim();
+    $("lyricsIn").value=existing?existing+"\n"+built.lyrics:built.lyrics;
+    fillingLyrics=false;
+    /* timing only stays exact when the box held nothing but this transcription */
+    lyricTimes=existing?null:built.times;
+    transcribeMsgKey="transcribeDone";
+    syncLyrics();renderCifra();
+  }else{
+    transcribeMsgKey=failed?"transcribeFail":"transcribeEmpty";
+    $("lyricsIn").focus();
+  }
+  renderTranscribeStatus();
+}
+$("transcribeBtn").onclick=()=>{
+  if(transcribing){finishTranscription(false);return}
+  const Ctor=speechRecognitionCtor(window);
+  if(!Ctor){transcribeMsgKey="transcribeUnsupported";renderTranscribeStatus();$("lyricsIn").focus();return}
+  transcriptResults=[];transcribeErrors=0;transcribing=true;
+  transcribeStartedAt=performance.now();
+  transcribeSongOffset=buffer?pos():0;
+  /* play the loaded song out loud so the microphone can hear it */
+  if(buffer&&!playing)play(transcribeSongOffset>=buffer.duration?0:transcribeSongOffset);
+  const startRec=()=>{
+    recognition=new Ctor();
+    recognition.lang=$("lyricLang").value;
+    recognition.continuous=true;recognition.interimResults=true;
+    recognition.onresult=e=>{
+      let interim="";
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const r=e.results[i],text=r[0]&&r[0].transcript||"";
+        if(r.isFinal){
+          if(text.trim())transcriptResults.push({text:text.trim(),
+            at:transcribeSongOffset+(performance.now()-transcribeStartedAt)/1000});
+        }else interim+=text;
+      }
+      renderTranscribeStatus(interim?" "+T().transcribeInterim+interim.trim():"");
+    };
+    recognition.onerror=e=>{
+      if(e.error==="no-speech"||e.error==="aborted")return; /* onend will restart */
+      transcribeErrors++;
+      if(e.error==="not-allowed"||e.error==="service-not-allowed"||e.error==="audio-capture"||transcribeErrors>=3){
+        finishTranscription(true);
+      }
+    };
+    recognition.onend=()=>{
+      /* browsers stop after silence: restart while the user hasn't stopped */
+      if(transcribing&&transcribeErrors<3){try{startRec()}catch(err){finishTranscription(true)}}
+    };
+    try{recognition.start()}catch(err){finishTranscription(true)}
+  };
+  transcribeMsgKey="transcribeListening";renderTranscribeStatus();
+  startRec();
+  /* stop on our own when the song ends */
+  transcribeTimer=setInterval(()=>{
+    if(transcribing&&buffer&&!playing&&pos()>=buffer.duration-0.2)finishTranscription(false);
+  },600);
+};
 $("songTitle").oninput=e=>{songName=e.target.value;renderSheet();renderCifra()};
 function highlightLyric(p){if(!lyricLines.length||!analysis)return;
-  const idx=Math.min(lyricLines.length-1,Math.floor(p/analysis.duration*lyricLines.length));
+  let idx;
+  if(Array.isArray(lyricTimes)&&lyricTimes.length===lyricLines.length){
+    idx=0;lyricTimes.forEach((t,i)=>{if(p>=t)idx=i});
+  }else idx=Math.min(lyricLines.length-1,Math.floor(p/analysis.duration*lyricLines.length));
   document.querySelectorAll("#lyricsOut .ln").forEach((el,i)=>el.classList.toggle("on",i===idx))}
 /* harmonic field */
 $("fieldKey").innerHTML=NOTES.map((n,i)=>`<option value="${i}">${n}</option>`).join("");

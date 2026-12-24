@@ -14,6 +14,8 @@ So: drop the audio file, press play, and watch the chord of the moment big on sc
 - 🎸 **Chords in sync** with playback: current chord huge, next chord preview, clickable timeline.
 - 🎼 **Key + BPM detection** with an honest confidence meter.
 - 📝 **Lyrics sync**: paste the lyrics, verses are split and highlighted with the chord above each line.
+- 🎤 **Automatic lyric transcription**: press the button and the browser's speech recognition listens through the microphone while the song plays out loud (or you sing it), in the lyric language you pick — Portuguese, English, Spanish and more, including your own songs. Verses come back editable, with chords placed above by the timing of each verse. Honest note: it is an estimate of what was heard, so check and edit; nothing is fetched from the internet, and if the browser has no speech recognition or it fails, pasting/typing the lyrics manually works exactly the same.
+- 🎸 **Chord sheet (cifra)**: guitar-school sheet with the song name, key, strumming tempo, lyrics with the red chord above the exact spot where it changes, sections and chord diagrams — save as PDF.
 - 🎼 **Sheet music**: estimated transcription below the stage — treble-clef staff, the detected chords' notes in each 4/4 measure, chord symbol above, key signature, BPM and confidence — with a **Save as PDF / print** button for a clean sheet.
 - 🧠 **Music theory for beginners**: harmonic field of the key, chord functions (tonic / subdominant / dominant) explained simply.
 - 👆 **Guitar diagrams** for every chord, plus a chord library.
@@ -48,6 +50,8 @@ Então: jogue o arquivo de áudio, aperte o play e veja o acorde do momento bem 
 Tudo é analisado **localmente no seu navegador**: nada é enviado para servidor, grátis e privado. Inclui letra sincronizada, campo harmônico, transposição, repetir trecho, metrônomo, afinador e **partitura** (transcrição estimada dos acordes detectados, pauta com clave de sol e cifra acima de cada compasso) com botão para **salvar em PDF**. O botão de idioma mostra a bandeira da linguagem atual: EN 🇺🇸 = inglês, PT 🇧🇷 = português.
 
 **Novo — folha de cifra:** uma segunda caixa no formato clássico de escola de violão: título grande da música, tom, batida/andamento no canto, sua letra com a cifra vermelha acima do ponto exato onde o acorde muda, marcações de seção tipo [Refrão] e diagramas dos acordes embaixo — também salvável em PDF. Cole sua própria letra em qualquer idioma (português, inglês, espanhol…) ou sua música autoral; nada é buscado na internet, e sem letra a folha mostra a progressão de acordes. As duas caixas levam o nome da música que a pessoa subiu.
+
+**Novo — transcrição automática da letra:** aperte o botão e o reconhecimento de fala do navegador ouve pelo microfone enquanto a música toca em voz alta (ou você canta), no idioma da letra que você escolher — português, inglês, espanhol e mais, inclusive música autoral. Os versos voltam editáveis, com a cifra acima posicionada pelo tempo de cada verso. Aviso honesto: é uma estimativa do que foi ouvido, então confira e edite; nada é buscado na internet, e se o navegador não tiver reconhecimento de fala ou der problema, colar/digitar a letra manualmente funciona exatamente igual.
 
 **Limite honesto:** detectar cifra de áudio é estimativa, não mágica. O medidor de confiança mostra quanto confiar — o ouvido é o juiz final. A partitura é a transcrição estimada dos acordes, não nota por nota de cada instrumento.
 

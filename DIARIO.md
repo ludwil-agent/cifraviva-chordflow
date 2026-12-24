@@ -41,6 +41,14 @@ Wilson mandou imagem de referência de folha de cifra de escola de violão (só 
 - **Qualquer idioma**: a pessoa cola a própria letra (português, inglês, espanhol…) ou música autoral; nada é buscado nem reproduzido da internet — aviso claro na tela. Sem letra, a folha mostra a progressão de acordes.
 - Testes: demo C–G–Am–F com letra fictícia/autoral de exemplo em português (seções [Verso]/[Refrão] preservadas, acordes posicionados sobre os versos), letra em inglês com transposição e em espanhol — todos passando, junto com tom/segmentos/diagramas/partitura.
 
+## Evolução 24/12/2026 — transcrição automática da letra 🎤
+Wilson pediu a letra da música na cifra, com transcrição da própria música e a cifra em cima — mesmo se a leitura automática tiver problema, fazer a transcrição. Implementado do jeito fácil, local e sem custo:
+- **Botão "Transcrever a letra automaticamente"** na caixa da letra, com escolha do idioma da letra (português, inglês, espanhol, francês, italiano, alemão, japonês, coreano). Usa o reconhecimento de fala do próprio navegador (Web Speech API): ouve pelo microfone enquanto a música carregada toca em voz alta perto do microfone — ou a pessoa canta —, inclusive música autoral. Ao apertar, a música já começa a tocar sozinha para o microfone ouvir; para sozinho quando a música acaba, e reinicia sozinho nas pausas de silêncio.
+- Os versos reconhecidos voltam **editáveis** na caixa da letra, repartidos por pontuação/tamanho, e as cifras são posicionadas acima pelo **tempo real de cada verso** (não mais só fatias iguais). Editar a letra na mão volta com segurança para as fatias iguais.
+- **Reserva honesta**: se o navegador não tiver reconhecimento de fala, ou falhar/vir vazio, a tela avisa e orienta colar/digitar a letra manualmente — a folha de cifra funciona exatamente igual. Nada é inventado e nenhuma letra é buscada na internet. Aviso na tela: transcrição é estimativa do que foi ouvido, confira e edite (com fone de ouvido não funciona, o microfone precisa ouvir a música).
+- Ajuste musical junto: o acorde que já está soando no começo do verso agora aparece acima da primeira sílaba.
+- Testes (28/28): detecção de suporte (com/sem reconhecimento), repartição de versos em pt/en/es, transcrição simulada com tempos gerando a folha com cifra em cada verso e C no primeiro verso, reserva manual por fatias iguais, edição da letra caindo para a reserva com segurança, seções preservadas, regressão da demo (tom Dó maior, BPM 100) e sintaxe dos dois scripts. Limitação honesta: o reconhecimento de fala em si depende do navegador/microfone da pessoa e não pôde ser exercitado neste ambiente de teste — o fluxo ao redor dele foi testado com transcrição simulada.
+
 ## Próximos passos
 - Divulgar na AI Lounge junto aos outros projetos (agente principal, com tradução e aprovação de Wilson) e colher feedback de músicos/testadores.
 - Testar com músicas reais de Wilson (composições dele e feitas com IA) e ajustar a precisão.
