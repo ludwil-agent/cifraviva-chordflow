@@ -132,9 +132,11 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 <div class="row">
 <label><span data-i="lyricLang"></span> <select id="lyricLang"></select></label>
 <button id="transcribeBtn" class="primary" data-i="transcribeBtn"></button>
+<button id="micBtn" data-i="micBtn"></button>
 <span class="mut small" id="transcribeStatus"></span>
 </div>
 <div id="transcribeProgress" hidden></div>
+<progress id="transcribeBar" value="0" max="100" hidden style="width:100%"></progress>
 <p class="mut small" data-i="transcribeHint"></p>
 <p class="mut small" data-i="transcribeTips"></p>
 <textarea id="lyricsIn" data-i-ph="lyricsPh"></textarea>
@@ -587,7 +589,61 @@ function fullLyricsHTML(lyrics,title,emptyText,heading){
   }).join("")}
   return `<div class="fullLyrics"><h4>${escapeHtml(heading||"Lyrics")}${title?" — "+escapeHtml(title):""}</h4>${body}</div>`;
 }
-if(typeof module!=="undefined")module.exports={NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG,chordTones,buildMeasures,keySignature,sheetSVG,escapeHtml,buildCifraLines,usedChords,LYRIC_LANGS,speechRecognitionCtor,splitVerses,normalizePhrase,mergeTranscriptChunk,assembleTranscript,fullLyricsHTML};
+
+/* ============ Direct file transcription (Whisper in the browser) ============
+   The motor Wilson asked for: upload the audio file and the lyrics are
+   transcribed from the file itself — no microphone, no playback. A small
+   multilingual Whisper model runs locally (Transformers.js/WASM) over the
+   decoded samples; it downloads once (~80 MB) and stays cached on the
+   device. Nothing is uploaded and no lyric is fetched or invented. */
+const WHISPER_MODEL="Xenova/whisper-base";
+const WHISPER_LANGS={"pt-BR":"portuguese","en-US":"english","es-ES":"spanish",
+  "fr-FR":"french","it-IT":"italian","de-DE":"german","ja-JP":"japanese","ko-KR":"korean"};
+function whisperLang(code){return WHISPER_LANGS[code]||null}
+/* Resample mono samples to the 16 kHz Whisper expects + peak-normalize
+   quiet recordings so the voice is easier to hear. Pure/testable. */
+function resampleTo16k(samples,sr){
+  const src=samples||new Float32Array(0);
+  let peak=0;for(let i=0;i<src.length;i++){const a=Math.abs(src[i]);if(a>peak)peak=a}
+  const gain=peak>0.01?Math.min(4,0.95/peak):1;
+  if(sr===16000){const out=new Float32Array(src.length);
+    for(let i=0;i<src.length;i++)out[i]=Math.max(-1,Math.min(1,src[i]*gain));return out}
+  const ratio=sr/16000,n=Math.floor(src.length/ratio),out=new Float32Array(n);
+  for(let i=0;i<n;i++){const pos=i*ratio,j=Math.floor(pos),f=pos-j;
+    const a=src[j]||0,b=src[Math.min(src.length-1,j+1)]||0;
+    out[i]=Math.max(-1,Math.min(1,(a+(b-a)*f)*gain))}
+  return out;
+}
+/* Plan 30s Whisper windows advancing 25s (5s overlap so words at the
+   boundary are not sliced). Returns [{start,end}] in seconds. */
+function planWhisperWindows(duration){
+  const dur=Math.max(0,duration||0);if(!dur)return[];
+  if(dur<=30)return[{start:0,end:dur}];
+  const out=[];let start=0;
+  while(start<dur){out.push({start,end:Math.min(dur,start+30)});
+    if(start+30>=dur)break;start+=25}
+  return out;
+}
+/* Whisper output chunks [{timestamp:[s,e],text}] of one window -> timed
+   results [{text,at}] in song time. Drops empty/bracket-only segments and
+   classic silence hallucinations; keeps real sung lines. */
+const HALLUCINATIONS=["obrigado por assistir","obrigada por assistir",
+  "thanks for watching","thank you for watching","gracias por ver",
+  "legendas pela comunidade","subtitles by the amara.org community"];
+function segmentsFromWhisper(chunks,offset){
+  const out=[];
+  for(const c of chunks||[]){
+    const text=String(c&&c.text||"").replace(/\s+/g," ").trim();
+    if(!text)continue;
+    if(/^\[.*\]$/.test(text)||/^\(.*\)$/.test(text))continue;
+    const norm=normalizePhrase(text).replace(/[.!?…]+$/,"").trim();
+    if(HALLUCINATIONS.includes(norm))continue;
+    const ts=c.timestamp||[0,0];
+    out.push({text,at:Math.max(0,(offset||0)+(ts[0]||0))});
+  }
+  return out;
+}
+if(typeof module!=="undefined")module.exports={WHISPER_MODEL,WHISPER_LANGS,whisperLang,resampleTo16k,planWhisperWindows,segmentsFromWhisper,NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG,chordTones,buildMeasures,keySignature,sheetSVG,escapeHtml,buildCifraLines,usedChords,LYRIC_LANGS,speechRecognitionCtor,splitVerses,normalizePhrase,mergeTranscriptChunk,assembleTranscript,fullLyricsHTML};
 </script>
 <script>
 /* ============ UI ============ */
@@ -599,19 +655,19 @@ key:"Key",confidence:"Confidence",time:"Time",speed:"Speed",transpose:"Transpose
 diagram:"Guitar / violão diagram",theory:"Why this chord? (theory)",
 lyricsH:"📝 Lyrics in sync",lyricsPh:"Paste the lyrics here, one verse per line…",syncLyrics:"Sync lyrics with chords",
 lyricsHint:"Lines are spread across the song and highlighted as it plays, with the chord above each line.",
-lyricLang:"Lyric language",transcribeBtn:"🎤 Transcribe the lyrics automatically",transcribeStop:"⏹️ Stop transcription",
-transcribeHint:"Automatic transcription listens through the microphone: load the song, press the button and let it play out loud near the mic (headphones won't work), or sing it yourself. It works in any language — pick the lyric language above — including your own songs. Honest note: it is an estimate of what was heard, so check and edit the text below before generating the chord sheet. Nothing is fetched from the internet; if your browser has no speech recognition or it fails, just paste or type the lyrics manually — everything works the same.",
-transcribeUnsupported:"🎤 This browser has no speech recognition, so automatic transcription is not available here. No problem: paste or type the lyrics below and the chord sheet works exactly the same.",
-transcribeListening:"🎤 Listening to the whole song… it restarts by itself at every pause, so nothing is lost. Press stop only if you want to interrupt.",
-transcribeAuto:"🎤 Song loaded — automatic reading started: the song plays from the beginning and the full lyrics are transcribed with the chords above. Press stop to interrupt.",
-transcribeTap:"👆 One tap to start: tap the big button below to allow the microphone and begin the automatic full-song transcription.",
-transcribeEnding:"🎤 Song ended — capturing the last verses…",
-transcribeProgress:"🎤 Captured {n} verse(s) so far · {time} of the song heard",
-transcribeTips:"To capture the whole song: volume up, no headphones, phone/computer close to the speaker, quiet room. The transcription restarts by itself at every pause until the song ends.",
-transcribeInterim:"Hearing: ",
+lyricLang:"Lyric language",transcribeBtn:"✍️ Transcribe lyrics from the file",transcribeStop:"⏹️ Stop transcription",micBtn:"🎤 Or sing / mic",downloading:"⬇️ Downloading the transcription motor (first time only, ~80 MB, stays saved on the device)… {pct}%",analyzingPart:"✍️ Transcribing part {i} of {n} of the song…",autoLang:"Auto-detect language",needFile:"👆 Upload the audio file first — the lyrics are transcribed from the file itself.",
+transcribeHint:"Upload the audio file and the lyrics are transcribed automatically from the file itself — no microphone, no need to play it. The transcription motor (Whisper) runs inside your browser: the first time it downloads about 80 MB and stays saved on your device, so Wi-Fi is best for the first song; after that it works offline and free. It works in Portuguese, English, Spanish and more — pick the lyric language above or leave auto-detect. Honest note: singing over instruments is hard, so it is an estimate — check and edit the text below. Nothing is uploaded or fetched from the internet; if your device cannot run the motor, paste or type the lyrics manually — everything works the same.",
+transcribeUnsupported:"⚠️ The transcription motor could not run on this device/browser. No problem: paste or type the lyrics below and the chord sheet works exactly the same.",
+transcribeListening:"✍️ Transcribing the whole song from the file…",
+transcribeAuto:"✍️ Song loaded — transcribing the full lyrics automatically from the file, no need to play it. The words appear below with the chords above.",
+transcribeTap:"👆 Upload a song file and the lyrics are transcribed automatically.",
+transcribeEnding:"✍️ Finishing the last verses…",
+transcribeProgress:"✍️ {n} verse(s) transcribed so far",
+transcribeTips:"First song downloads the motor (~80 MB, saved on the device afterwards). On a weak phone it can take a few minutes — the progress bar shows where it is. Clear vocals transcribe best.",
+transcribeInterim:"",
 transcribeDone:"✅ Transcription ready below — check it, edit anything wrong, then sync. The chords were placed by the timing of each verse.",
-transcribeEmpty:"⚠️ I couldn't hear clear lyrics this time. Try again with the volume up in a quiet room — or paste/type the lyrics below, it works the same.",
-transcribeFail:"⚠️ Transcription stopped (microphone permission or recognition error). Nothing was invented — paste or type the lyrics below and everything works the same.",
+transcribeEmpty:"⚠️ No clear lyrics were found in this file. Check the lyric language above and try again — or paste/type the lyrics below, it works the same.",
+transcribeFail:"⚠️ Transcription could not finish on this device. Nothing was invented — paste or type the lyrics below and everything works the same.",
 fieldH:"🎼 Harmonic field (chords of the key)",fieldHint:"These are the chords that naturally belong to the key. I = home (tonic), IV = lift (subdominant), V = tension that wants to resolve home (dominant).",
 libraryH:"🎸 Chord library",toolsH:"🧰 Beginner tools",metronome:"Metronome",tuner:"Tuner (microphone)",tunerStart:"Start tuner",
 tunerHint:"Play one string at a time. Audio stays on your device.",
@@ -629,11 +685,11 @@ sheetTitle:"CifraViva 🎸 ChordFlow — sheet music",
 cifraH:"🎸 Chord sheet (cifra)",cifraPdf:"🖨️ Save chord sheet as PDF / print",songName:"Song name",
 cifraHint:"The classic guitar-school sheet: title, key, strumming tempo, lyrics with the red chord above the exact spot where it changes, sections and chord diagrams below. Paste your own lyrics below — in Portuguese, English, Spanish, any language — or your own song; nothing is fetched from the internet. Without lyrics, the sheet shows the chord progression.",
 batida:"Strumming / tempo",keyOf:"Key",instrumental:"Instrumental — chord progression",
-transcribeHere:"🎤 Transcribe the lyrics",
+transcribeHere:"✍️ Transcribe the lyrics",
 lyricsFullH:"📜 Full lyrics — written below the chords",
-lyricsFullHint:"The song's own words, written out in full: transcribed from the audio or pasted by you, in any language. Nothing is invented or fetched from the internet — if it is empty, press “Transcribe the lyrics” above or paste the lyrics, and they appear here and below the chords right away.",
+lyricsFullHint:"The song's own words, written out in full: transcribed automatically from the audio file or pasted by you, in any language. Nothing is invented or fetched from the internet — upload the song and they appear here and below the chords.",
 lyricsPdf:"🖨️ Save full lyrics as PDF / print",fullLyrics:"Full lyrics",
-noLyricsYet:"📝 The lyrics are not written here yet. Press “🎤 Transcribe the lyrics” (right next to the song) and let it play out loud near the microphone — or paste/type the lyrics in the lyrics box. As soon as they exist, the words appear written below the chords here, in the full-lyrics box, and in the PDFs."},
+noLyricsYet:"📝 The lyrics are not written here yet. Upload the audio file and they are transcribed automatically from the file — or paste/type the lyrics in the lyrics box. As soon as they exist, the words appear written below the chords here, in the full-lyrics box, and in the PDFs."},
 pt:{tagline:"Jogue qualquer música — sua, feita com IA, qualquer uma — e veja cifras, tom, andamento e letra em sincronia, com a teoria musical explicada para iniciante. Tudo é analisado localmente no seu navegador: grátis, privado, sem upload.",
 drop:"🎵 Arraste um arquivo de áudio aqui (mp3, wav, ogg…)",choose:"Escolher música",orDemo:"ou teste uma demonstração:",
 privacy:"🔒 Seu arquivo nunca sai do aparelho. A análise é honesta: as cifras são estimadas do áudio — confie no medidor de confiança e use o ouvido como juiz final.",
@@ -641,19 +697,19 @@ key:"Tom",confidence:"Confiança",time:"Tempo",speed:"Velocidade",transpose:"Tra
 diagram:"Diagrama de violão/guitarra",theory:"Por que esse acorde? (teoria)",
 lyricsH:"📝 Letra em sincronia",lyricsPh:"Cole a letra aqui, um verso por linha…",syncLyrics:"Sincronizar letra com as cifras",
 lyricsHint:"Os versos são repartidos pela música e destacados enquanto toca, com a cifra acima de cada verso.",
-lyricLang:"Idioma da letra",transcribeBtn:"🎤 Transcrever a letra automaticamente",transcribeStop:"⏹️ Parar a transcrição",
-transcribeHint:"A transcrição automática ouve pelo microfone: carregue a música, aperte o botão e deixe ela tocar em voz alta perto do microfone (com fone não funciona), ou cante você mesmo. Funciona em qualquer idioma — escolha o idioma da letra acima — inclusive música autoral. Aviso honesto: é uma estimativa do que foi ouvido, então confira e edite o texto abaixo antes de gerar a folha de cifra. Nada é buscado na internet; se o seu navegador não tiver reconhecimento de fala ou der problema, é só colar ou digitar a letra manualmente — tudo funciona igual.",
-transcribeUnsupported:"🎤 Este navegador não tem reconhecimento de fala, então a transcrição automática não está disponível aqui. Sem problema: cole ou digite a letra abaixo e a folha de cifra funciona exatamente igual.",
-transcribeListening:"🎤 Ouvindo a música inteira… a transcrição reinicia sozinha em cada pausa, sem perder nada. Aperte parar só se quiser interromper.",
-transcribeAuto:"🎤 Música carregada — leitura automática começou: a música toca desde o começo e a letra completa é transcrita com a cifra em cima. Aperte parar para interromper.",
-transcribeTap:"👆 Um toque para começar: aperte o botão grande abaixo para liberar o microfone e começar a transcrição automática da música completa.",
-transcribeEnding:"🎤 A música acabou — capturando os últimos versos…",
-transcribeProgress:"🎤 {n} verso(s) capturado(s) até agora · {time} da música ouvida",
-transcribeTips:"Para capturar a música completa: volume alto, sem fone de ouvido, celular/computador perto da caixa de som, ambiente quieto. A transcrição reinicia sozinha em cada pausa até a música acabar.",
+lyricLang:"Idioma da letra",transcribeBtn:"✍️ Transcrever a letra do arquivo",transcribeStop:"⏹️ Parar a transcrição",micBtn:"🎤 Ou cantar / microfone",downloading:"⬇️ Baixando o motor de transcrição (só na primeira vez, ~80 MB, fica guardado no aparelho)… {pct}%",analyzingPart:"✍️ Transcrevendo a parte {i} de {n} da música…",autoLang:"Detectar o idioma sozinho",needFile:"👆 Suba primeiro o arquivo de áudio — a letra é transcrita do próprio arquivo.",
+transcribeHint:"Suba o arquivo de áudio e a letra é transcrita automaticamente do próprio arquivo — sem microfone, sem precisar dar play. O motor de transcrição (Whisper) roda dentro do seu navegador: na primeira vez ele baixa cerca de 80 MB e fica guardado no aparelho, então o ideal é Wi-Fi na primeira música; depois funciona sem internet e de graça. Funciona em português, inglês, espanhol e mais — escolha o idioma da letra acima ou deixe detectar sozinho. Aviso honesto: cantar por cima dos instrumentos é difícil, então é uma estimativa — confira e edite o texto abaixo. Nada é enviado nem buscado na internet; se o aparelho não aguentar o motor, cole ou digite a letra manualmente — tudo funciona igual.",
+transcribeUnsupported:"⚠️ O motor de transcrição não conseguiu rodar neste aparelho/navegador. Sem problema: cole ou digite a letra abaixo e a folha de cifra funciona exatamente igual.",
+transcribeListening:"✍️ Transcrevendo a música inteira do arquivo…",
+transcribeAuto:"✍️ Música carregada — transcrevendo a letra completa automaticamente do arquivo, sem precisar tocar. As palavras aparecem embaixo com a cifra em cima.",
+transcribeTap:"👆 Suba o arquivo da música e a letra é transcrita automaticamente.",
+transcribeEnding:"✍️ Terminando os últimos versos…",
+transcribeProgress:"✍️ {n} verso(s) transcrito(s) até agora",
+transcribeTips:"Na primeira música o motor baixa (~80 MB, depois fica guardado no aparelho). Em celular fraco pode levar alguns minutos — a barra mostra o andamento. Voz clara transcreve melhor.",
 transcribeInterim:"Ouvindo: ",
 transcribeDone:"✅ Transcrição pronta abaixo — confira, edite o que estiver errado e sincronize. As cifras foram posicionadas pelo tempo de cada verso.",
-transcribeEmpty:"⚠️ Não consegui ouvir a letra com clareza desta vez. Tente de novo com o volume alto num lugar quieto — ou cole/digite a letra abaixo, funciona igual.",
-transcribeFail:"⚠️ A transcrição parou (permissão do microfone ou erro do reconhecimento). Nada foi inventado — cole ou digite a letra abaixo e tudo funciona igual.",
+transcribeEmpty:"⚠️ Não achei letra clara neste arquivo. Confira o idioma da letra acima e tente de novo — ou cole/digite a letra abaixo, funciona igual.",
+transcribeFail:"⚠️ A transcrição não conseguiu terminar neste aparelho. Nada foi inventado — cole ou digite a letra abaixo e tudo funciona igual.",
 fieldH:"🎼 Campo harmônico (acordes do tom)",fieldHint:"São os acordes que pertencem naturalmente ao tom. I = casa (tônica), IV = elevação (subdominante), V = tensão que quer voltar para casa (dominante).",
 libraryH:"🎸 Biblioteca de acordes",toolsH:"🧰 Ferramentas do iniciante",metronome:"Metrônomo",tuner:"Afinador (microfone)",tunerStart:"Ligar afinador",
 tunerHint:"Toque uma corda por vez. O áudio fica no seu aparelho.",
@@ -671,17 +727,17 @@ sheetTitle:"CifraViva 🎸 ChordFlow — partitura",
 cifraH:"🎸 Folha de cifra",cifraPdf:"🖨️ Salvar cifra em PDF / imprimir",songName:"Nome da música",
 cifraHint:"A folha clássica de escola de violão: título, tom, batida/andamento, letra com a cifra vermelha acima do ponto exato onde o acorde muda, seções e diagramas dos acordes embaixo. Cole abaixo a sua própria letra — em português, inglês, espanhol, qualquer idioma — ou a sua música autoral; nada é buscado na internet. Sem letra, a folha mostra a progressão de acordes.",
 batida:"Batida / andamento",keyOf:"Tom",instrumental:"Instrumental — progressão de acordes",
-transcribeHere:"🎤 Transcrever a letra",
+transcribeHere:"✍️ Transcrever a letra",
 lyricsFullH:"📜 Letra completa — escrita abaixo das cifras",
-lyricsFullHint:"A própria letra da música, a história dela, escrita por inteiro: transcrita do áudio ou colada por você, em qualquer idioma. Nada é inventado nem buscado na internet — se estiver vazia, aperte “Transcrever a letra” acima ou cole a letra, e ela aparece aqui e abaixo das cifras na hora.",
+lyricsFullHint:"A própria letra da música, a história dela, escrita por inteiro: transcrita automaticamente do arquivo de áudio ou colada por você, em qualquer idioma. Nada é inventado nem buscado na internet — suba a música e ela aparece aqui e abaixo das cifras.",
 lyricsPdf:"🖨️ Salvar letra completa em PDF / imprimir",fullLyrics:"Letra completa",
-noLyricsYet:"📝 A letra ainda não está escrita aqui. Aperte “🎤 Transcrever a letra” (bem ao lado da música) e deixe ela tocar em voz alta perto do microfone — ou cole/digite a letra na caixa da letra. Assim que ela existir, as palavras aparecem escritas abaixo das cifras aqui, na caixa da letra completa e nos PDFs."}};
+noLyricsYet:"📝 A letra ainda não está escrita aqui. Suba o arquivo de áudio e ela é transcrita automaticamente do arquivo — ou cole/digite a letra na caixa da letra. Assim que ela existir, as palavras aparecem escritas abaixo das cifras aqui, na caixa da letra completa e nos PDFs."}};
 let lang="en";const T=()=>I18N[lang];
 function applyLang(){document.querySelectorAll("[data-i]").forEach(el=>el.textContent=T()[el.dataset.i]||"");
   document.querySelectorAll("[data-i-ph]").forEach(el=>el.placeholder=T()[el.dataset.iPh]||"");
   document.getElementById("langBtn").textContent=lang==="en"?"EN 🇺🇸":"PT 🇧🇷";
   document.documentElement.lang=lang==="en"?"en":"pt-BR";
-  if(!lyricLangTouched)$("lyricLang").value=lang==="en"?"en-US":"pt-BR";
+  buildLyricLangs();
   renderTranscribeStatus();
   renderField();renderLibrary();renderSheet();renderCifra();renderLyricsFull();updateStage(true)}
 document.getElementById("langBtn").onclick=()=>{lang=lang==="en"?"pt":"en";applyLang()};
@@ -689,6 +745,7 @@ document.getElementById("langBtn").onclick=()=>{lang=lang==="en"?"pt":"en";apply
 /* player state */
 let actx=null,buffer=null,source=null,playing=false,startedAt=0,offset=0,analysis=null,transpose=0,raf=null,songName="";
 let lyricTimes=null; /* per-verse start times when lyrics came from auto-transcription */
+let currentSamples=null,currentSr=0,currentIsFile=false; /* decoded file, for direct transcription */
 const $=id=>document.getElementById(id);
 function ensureCtx(){if(!actx)actx=new(window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume();return actx}
 function fmt(s){s=Math.max(0,Math.floor(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
@@ -710,6 +767,7 @@ $("prog").onclick=e=>{if(!buffer)return;const r=e.target.getBoundingClientRect()
 
 function loadSamples(samples,sr,name,autoTranscribe){
   ensureCtx();$("status").textContent=T().analyzing;
+  currentSamples=samples;currentSr=sr;currentIsFile=!!autoTranscribe;
   setTimeout(()=>{
     analysis=analyzeSamples(samples,sr);songName=name.replace(/\.[a-z0-9]+$/i,"");$("songTitle").value=songName;
     buffer=actx.createBuffer(1,samples.length,sr);buffer.copyToChannel(samples,0);
@@ -722,10 +780,10 @@ function loadSamples(samples,sr,name,autoTranscribe){
     renderTimeline();renderSheet();syncLyrics();renderCifra();renderLyricsFull();
     $("status").textContent="🎵 "+name+" — "+T().ready;
     updateStage(true);
-    /* Wilson's flow: uploading a song starts the full reading by itself —
-       chords/key already analyzed above, lyric transcription begins with
-       playback from the beginning, lyrics + chords appear below. */
-    if(autoTranscribe)setTimeout(()=>startTranscription(true),350);
+    /* Wilson's flow: uploading the file transcribes the lyrics from the
+       file itself, automatically — no microphone, no playback needed.
+       Chords/key are already analyzed above; words appear below. */
+    if(autoTranscribe)setTimeout(()=>startFileTranscription(true),350);
   },30);
 }
 const DEMOS=[["C","G","Am","F","C","G","Am","F"],["G","D","Em","C","G","D","Em","C"],["Am","F","C","G","Am","F","C","G"]];
@@ -876,14 +934,17 @@ $("lyricsBtn").onclick=()=>{syncLyrics();renderCifra();renderLyricsFull();$("lyr
 let fillingLyrics=false;
 $("lyricsIn").addEventListener("input",()=>{if(!fillingLyrics)lyricTimes=null;syncLyrics();renderCifra();renderLyricsFull()});
 /* ---- automatic lyric transcription (Web Speech API, honest fallback) ---- */
-$("lyricLang").innerHTML=LYRIC_LANGS.map(([v,label])=>`<option value="${v}">${label}</option>`).join("");
-$("lyricLang").value="en-US";
+function buildLyricLangs(){const cur=$("lyricLang").value||"auto";
+  $("lyricLang").innerHTML=`<option value="auto">${T().autoLang}</option>`+
+    LYRIC_LANGS.map(([v,label])=>`<option value="${v}">${label}</option>`).join("");
+  $("lyricLang").value=cur}
+buildLyricLangs();
 let lyricLangTouched=false;
 $("lyricLang").onchange=()=>{lyricLangTouched=true};
-let transcribeMsgKey=speechRecognitionCtor(window)?"":"transcribeUnsupported";
+let transcribeMsgKey="";
 function renderTranscribeStatus(extra){
   $("transcribeStatus").textContent=(transcribeMsgKey?T()[transcribeMsgKey]:"")+(extra||"");
-  $("transcribeBtn").textContent=transcribing?T().transcribeStop:T().transcribeBtn;
+  $("transcribeBtn").textContent=(transcribing||fileTranscribing)?T().transcribeStop:T().transcribeBtn;
   $("transcribeBtn").classList.toggle("bigTap",transcribeMsgKey==="transcribeTap"&&!transcribing);
 }
 let recognition=null,transcribing=false,transcriptResults=[],transcribeStartedAt=0,
@@ -891,12 +952,13 @@ let recognition=null,transcribing=false,transcriptResults=[],transcribeStartedAt
   transcribeBaseLyrics="",lastInterim="",lastInterimAt=0,transcribeSessions=0;
 function transcribeNow(){return buffer?pos():(performance.now()-transcribeStartedAt)/1000}
 function renderTranscribeProgress(){
+  if(fileTranscribing)return;
   const box=$("transcribeProgress");if(!box)return;
   const built=assembleTranscript(transcriptResults);
   const verses=built.lyrics?built.lyrics.split("\n"):[];
   if(!transcribing&&!verses.length){box.hidden=true;return}
   box.hidden=false;
-  const head=T().transcribeProgress.replace("{n}",verses.length).replace("{time}",fmt(transcribeNow()));
+  const head=T().transcribeProgress.replace("{n}",verses.length);
   const tail=verses.slice(-3).join("\n");
   box.innerHTML="<b>"+escapeHtml(head)+"</b>"+(tail?'<div class="verses">'+escapeHtml(tail)+"</div>":"");
 }
@@ -1027,7 +1089,110 @@ function startTranscription(auto){
     }
   },600);
 }
+
+/* ---- direct file transcription: Whisper motor inside the browser ----
+   Upload the file -> lyrics transcribed from the file itself, automatically.
+   No microphone, no playback. Model downloads once (~80 MB) and stays
+   cached on the device; afterwards free and offline. Honest fallback:
+   paste/type the lyrics manually — everything works the same. */
+let fileTranscribing=false,fileCancel=false,whisperPipe=null,whisperLoading=null;
+function setFileProgress(pct,text){
+  const box=$("transcribeProgress"),bar=$("transcribeBar");
+  box.hidden=false;bar.hidden=false;
+  bar.value=Math.max(0,Math.min(100,Math.round(pct)));
+  const built=assembleTranscript(transcriptResults);
+  const verses=built.lyrics?built.lyrics.split("\n"):[];
+  const head=T().transcribeProgress.replace("{n}",verses.length);
+  const tail=verses.slice(-3).join("\n");
+  box.innerHTML="<b>"+escapeHtml(text)+"</b><br>"+escapeHtml(head)+
+    (tail?'<div class="verses">'+escapeHtml(tail)+"</div>":"");
+}
+async function getWhisper(onPct){
+  if(whisperPipe)return whisperPipe;
+  if(!whisperLoading){
+    whisperLoading=(async()=>{
+      const mod=await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/+esm");
+      if(mod.env){mod.env.useBrowserCache=true;mod.env.allowLocalModels=false}
+      const files={};
+      const pipe=await mod.pipeline("automatic-speech-recognition",WHISPER_MODEL,{
+        dtype:"q8",device:"wasm",
+        progress_callback:ev=>{
+          if(ev&&ev.status==="progress"&&ev.file){
+            files[ev.file]={loaded:ev.loaded||0,total:ev.total||0};
+            let loaded=0,total=0;
+            for(const k in files){loaded+=files[k].loaded;total+=files[k].total}
+            if(total>0)onPct(100*loaded/total);
+          }
+        }});
+      whisperPipe=pipe;return pipe;
+    })();
+    whisperLoading.catch(()=>{whisperLoading=null});
+  }
+  return whisperLoading;
+}
+async function startFileTranscription(auto){
+  if(fileTranscribing)return;
+  if(!currentIsFile||!currentSamples||!currentSr){
+    transcribeMsgKey="needFile";renderTranscribeStatus();
+    if(!auto)$("drop").scrollIntoView({behavior:"smooth",block:"center"});
+    return;
+  }
+  if(transcribing)finishTranscription(false);
+  fileTranscribing=true;fileCancel=false;
+  transcriptResults=[];transcribeBaseLyrics="";
+  fillingLyrics=true;$("lyricsIn").value="";fillingLyrics=false;lyricTimes=null;
+  transcribeMsgKey=auto?"transcribeAuto":"transcribeListening";
+  renderTranscribeStatus();
+  setFileProgress(2,T().downloading.replace("{pct}",0));
+  try{
+    const audio16=resampleTo16k(currentSamples,currentSr);
+    const pipe=await getWhisper(pct=>
+      setFileProgress(2+pct*0.38,T().downloading.replace("{pct}",Math.round(pct))));
+    const duration=audio16.length/16000;
+    const windows=planWhisperWindows(duration);
+    const lang=whisperLang($("lyricLang").value);
+    for(let i=0;i<windows.length;i++){
+      if(fileCancel)break;
+      const win=windows[i];
+      setFileProgress(40+60*i/windows.length,
+        T().analyzingPart.replace("{i}",i+1).replace("{n}",windows.length));
+      const slice=audio16.subarray(Math.floor(win.start*16000),
+        Math.min(audio16.length,Math.ceil(win.end*16000)));
+      const opts={return_timestamps:true,task:"transcribe"};
+      if(lang)opts.language=lang;
+      const out=await pipe(slice,opts);
+      const chunks=(out&&out.chunks&&out.chunks.length)?out.chunks
+        :[{timestamp:[0,win.end-win.start],text:(out&&out.text)||""}];
+      transcriptResults.push(...segmentsFromWhisper(chunks,win.start));
+      applyLiveTranscript();
+      await new Promise(r=>setTimeout(r,30)); /* let the screen breathe */
+    }
+    const built=applyLiveTranscript();
+    if(built.lyrics.trim()){
+      transcribeMsgKey="transcribeDone";
+      setFileProgress(100,T().transcribeDone);
+      $("cifraCard").scrollIntoView({behavior:"smooth"});
+    }else{
+      transcribeMsgKey="transcribeEmpty";
+      setFileProgress(100,T().transcribeEmpty);
+    }
+  }catch(e){
+    console.warn("file transcription failed",e);
+    const built=assembleTranscript(transcriptResults);
+    transcribeMsgKey=built.lyrics.trim()?"transcribeDone":"transcribeFail";
+    setFileProgress(100,T()[transcribeMsgKey]);
+    if(!built.lyrics.trim())$("lyricsIn").focus();
+  }finally{
+    fileTranscribing=false;
+    setTimeout(()=>{$("transcribeBar").hidden=true},1200);
+    renderTranscribeStatus();
+  }
+}
 $("transcribeBtn").onclick=()=>{
+  if(fileTranscribing){fileCancel=true;return}
+  startFileTranscription(false);
+};
+$("micBtn").onclick=()=>{
   if(transcribing){finishTranscription(false);return}
   startTranscription(false);
 };
