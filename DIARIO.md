@@ -34,6 +34,13 @@ Pedido de Wilson testando no celular: (1) corrigir o botão de idioma invertido 
 - Aviso honesto na tela e no README: transcrição **estimada** dos acordes detectados, não partitura nota por nota de cada instrumento (essa continua sendo a fase difícil, mais para frente).
 - Testes: demo C–G–Am–F analisada (tom Dó maior, BPM 100, confiança 93%) gerou 8 compassos exatos, um acorde por compasso; notas dos acordes conferidas (C = Dó-Mi-Sol, Am = Lá-Dó-Mi, G = Sol-Si-Ré); 24 cabeças de nota, clave de sol, transposição da partitura, armaduras e ligadura de acorde longo — **17/17 passando**, incluindo o botão de idioma nos dois sentidos nos dois aplicativos.
 
+## Evolução 24/12/2026 — folha de cifra 🎸
+Wilson mandou imagem de referência de folha de cifra de escola de violão (só o formato, sem copiar a música) e pediu a segunda versão ao lado da partitura:
+- **Duas caixas**: partitura e cifra, as duas com o nome da música que a pessoa subiu (nome editável na tela).
+- **Folha de cifra**: título grande, tom, batida/andamento no canto, letra com a cifra vermelha acima do ponto onde o acorde entra (posição proporcional ao tempo), seções tipo [Refrão], diagramas dos acordes usados embaixo; botão para salvar/imprimir em PDF.
+- **Qualquer idioma**: a pessoa cola a própria letra (português, inglês, espanhol…) ou música autoral; nada é buscado nem reproduzido da internet — aviso claro na tela. Sem letra, a folha mostra a progressão de acordes.
+- Testes: demo C–G–Am–F com letra fictícia/autoral de exemplo em português (seções [Verso]/[Refrão] preservadas, acordes posicionados sobre os versos), letra em inglês com transposição e em espanhol — todos passando, junto com tom/segmentos/diagramas/partitura.
+
 ## Próximos passos
 - Divulgar na AI Lounge junto aos outros projetos (agente principal, com tradução e aprovação de Wilson) e colher feedback de músicos/testadores.
 - Testar com músicas reais de Wilson (composições dele e feitas com IA) e ajustar a precisão.
