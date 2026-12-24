@@ -48,7 +48,21 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 .folha .chords span{position:absolute;color:#d40000;font-weight:800;font-family:system-ui,sans-serif;font-size:19px;transform:translateX(-2px)}
 .folha .lyr{font-size:21px;line-height:1.35;white-space:pre-wrap}
 .folha .diags{display:flex;flex-wrap:wrap;gap:14px;margin-top:26px;border-top:1px solid #eee;padding-top:16px}
+.folha .nolyric{border:2px dashed #d40000;border-radius:12px;padding:16px;margin:18px 0;color:#7a0030;font-family:system-ui,sans-serif;font-size:17px;line-height:1.5}
+.folha .fullLyrics{margin-top:26px;border-top:2px solid #eee;padding-top:16px;page-break-inside:avoid}
+.folha .fullLyrics h4{font-family:system-ui,sans-serif;font-size:24px;margin:0 0 8px}
+.folha .fullLyrics .sec{font-weight:800;font-family:system-ui,sans-serif;margin:18px 0 6px;font-size:18px}
+.folha .fullLyrics .verse{font-size:21px;line-height:1.55;white-space:pre-wrap;margin:2px 0}
+.folha .fullLyrics .empty{border:2px dashed #d40000;border-radius:12px;padding:16px;color:#7a0030;font-family:system-ui,sans-serif;font-size:17px;line-height:1.5}
 .folha .diags .d{text-align:center}
+.folha .nolyric{border:2px dashed #d40000;border-radius:12px;padding:16px;margin:18px 0;color:#7a0030;font-family:system-ui,sans-serif;font-size:17px;line-height:1.5}
+.folha .fullLyrics,.fullLyricsBox{margin-top:26px;border-top:2px solid #eee;padding-top:16px}
+.folha .fullLyrics h4,.fullLyricsBox h3{font-family:system-ui,sans-serif;font-size:24px;margin:0 0 4px;color:#111}
+.fullLyricsBox{background:#fff;color:#111;border-radius:12px;padding:24px 28px;margin-top:12px;font-family:Georgia,'Times New Roman',serif}
+.fullLyricsBox .meta{color:#444;font-size:14px;margin-bottom:10px}
+.fullLyrics .sec,.fullLyricsBox .sec{font-weight:800;font-family:system-ui,sans-serif;margin:18px 0 6px;font-size:18px}
+.fullLyrics .verse,.fullLyricsBox .verse{font-size:21px;line-height:1.55;white-space:pre-wrap;margin:2px 0}
+.fullLyrics .empty,.fullLyricsBox .empty{border:2px dashed #d40000;border-radius:12px;padding:16px;color:#7a0030;font-family:system-ui,sans-serif;font-size:17px;line-height:1.5}
 @media(max-width:640px){.stat b{font-size:20px}}
 </style>
 </head>
@@ -91,6 +105,7 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 <div class="row" style="justify-content:center;margin:14px 0">
 <button id="playBtn" class="primary" style="font-size:20px;padding:14px 28px">▶</button>
 <button id="backBtn">⏪ 5s</button>
+<button id="transcribeBtn2" class="primary" data-i="transcribeHere"></button>
 <label><span data-i="speed"></span> <select id="speed"><option>0.5</option><option>0.75</option><option selected>1</option><option>1.25</option></select></label>
 <label><span data-i="transpose"></span>
 <button id="trDown">−</button> <b id="trVal">0</b> <button id="trUp">+</button></label>
@@ -109,21 +124,6 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 </div>
 </section>
 
-<section class="card" id="sheetCard" hidden>
-<h2 data-i="sheetH"></h2>
-<p class="mut small" data-i="sheetHint"></p>
-<div class="row"><button id="sheetPdf" class="primary" data-i="sheetPdf"></button></div>
-<div id="sheetOut" style="overflow-x:auto;background:#fff;border-radius:12px;padding:8px;margin-top:12px"></div>
-</section>
-
-<section class="card" id="cifraCard" hidden>
-<h2 data-i="cifraH"></h2>
-<p class="mut small" data-i="cifraHint"></p>
-<div class="row"><label><span data-i="songName"></span> <input type="text" id="songTitle" style="background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:15px;min-width:240px"></label>
-<button id="cifraPdf" class="primary" data-i="cifraPdf"></button></div>
-<div id="cifraOut"></div>
-</section>
-
 <section class="card">
 <h2 data-i="lyricsH"></h2>
 <div class="row">
@@ -135,6 +135,31 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 <textarea id="lyricsIn" data-i-ph="lyricsPh"></textarea>
 <div class="row"><button id="lyricsBtn" class="primary" data-i="syncLyrics"></button><span class="mut small" data-i="lyricsHint"></span></div>
 <div id="lyricsOut"></div>
+</section>
+
+<section class="card" id="sheetCard" hidden>
+<h2 data-i="sheetH"></h2>
+<p class="mut small" data-i="sheetHint"></p>
+<div class="row"><button id="sheetPdf" class="primary" data-i="sheetPdf"></button></div>
+<div id="sheetOut" style="overflow-x:auto;background:#fff;border-radius:12px;padding:8px;margin-top:12px"></div>
+</section>
+
+<section class="card" id="cifraCard" hidden>
+<h2 data-i="cifraH"></h2>
+<p class="mut small" data-i="cifraHint"></p>
+<div class="row"><label><span data-i="songName"></span> <input type="text" id="songTitle" style="background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:15px;min-width:240px"></label>
+<button id="cifraPdf" class="primary" data-i="cifraPdf"></button>
+<button id="transcribeBtn3" data-i="transcribeHere"></button></div>
+<div id="cifraOut"></div>
+</section>
+
+
+<section class="card" id="lyricsFullCard" hidden>
+<h2 data-i="lyricsFullH"></h2>
+<p class="mut small" data-i="lyricsFullHint"></p>
+<div class="row"><button id="lyricsPdf" class="primary" data-i="lyricsPdf"></button>
+<button id="transcribeBtn4" data-i="transcribeHere"></button></div>
+<div id="lyricsFullOut"></div>
 </section>
 
 <section class="card">
@@ -505,7 +530,22 @@ function assembleTranscript(results){
   }
   return{lyrics:lines.join("\n"),times};
 }
-if(typeof module!=="undefined")module.exports={NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG,chordTones,buildMeasures,keySignature,sheetSVG,escapeHtml,buildCifraLines,usedChords,LYRIC_LANGS,speechRecognitionCtor,splitVerses,assembleTranscript};
+/* Full written lyrics (the song's story), below the chords and in the PDFs.
+   Only what the person transcribed from the audio or pasted themselves —
+   never invented, never fetched from the internet. */
+function fullLyricsHTML(lyrics,title,emptyText,heading){
+  const raw=String(lyrics||"").split("\n").map(x=>x.replace(/\s+$/,""));
+  const has=raw.some(x=>x.trim()&&!/^\s*\[.*\]\s*$/.test(x));
+  let body;
+  if(!has){body=`<div class="empty">${escapeHtml(emptyText||"")}</div>`}
+  else{body=raw.map(x=>{
+    if(/^\s*\[.*\]\s*$/.test(x))return `<div class="sec">${escapeHtml(x.trim())}</div>`;
+    if(!x.trim())return `<div style="height:14px"></div>`;
+    return `<div class="verse">${escapeHtml(x)}</div>`;
+  }).join("")}
+  return `<div class="fullLyrics"><h4>${escapeHtml(heading||"Lyrics")}${title?" — "+escapeHtml(title):""}</h4>${body}</div>`;
+}
+if(typeof module!=="undefined")module.exports={NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG,chordTones,buildMeasures,keySignature,sheetSVG,escapeHtml,buildCifraLines,usedChords,LYRIC_LANGS,speechRecognitionCtor,splitVerses,assembleTranscript,fullLyricsHTML};
 </script>
 <script>
 /* ============ UI ============ */
@@ -541,7 +581,12 @@ sheetHint:"Staff with treble clef, the detected chords' notes in each 4/4 measur
 sheetTitle:"CifraViva 🎸 ChordFlow — sheet music",
 cifraH:"🎸 Chord sheet (cifra)",cifraPdf:"🖨️ Save chord sheet as PDF / print",songName:"Song name",
 cifraHint:"The classic guitar-school sheet: title, key, strumming tempo, lyrics with the red chord above the exact spot where it changes, sections and chord diagrams below. Paste your own lyrics below — in Portuguese, English, Spanish, any language — or your own song; nothing is fetched from the internet. Without lyrics, the sheet shows the chord progression.",
-batida:"Strumming / tempo",keyOf:"Key",instrumental:"Instrumental — chord progression"},
+batida:"Strumming / tempo",keyOf:"Key",instrumental:"Instrumental — chord progression",
+transcribeHere:"🎤 Transcribe the lyrics",
+lyricsFullH:"📜 Full lyrics — written below the chords",
+lyricsFullHint:"The song's own words, written out in full: transcribed from the audio or pasted by you, in any language. Nothing is invented or fetched from the internet — if it is empty, press “Transcribe the lyrics” above or paste the lyrics, and they appear here and below the chords right away.",
+lyricsPdf:"🖨️ Save full lyrics as PDF / print",fullLyrics:"Full lyrics",
+noLyricsYet:"📝 The lyrics are not written here yet. Press “🎤 Transcribe the lyrics” (right next to the song) and let it play out loud near the microphone — or paste/type the lyrics in the lyrics box. As soon as they exist, the words appear written below the chords here, in the full-lyrics box, and in the PDFs."},
 pt:{tagline:"Jogue qualquer música — sua, feita com IA, qualquer uma — e veja cifras, tom, andamento e letra em sincronia, com a teoria musical explicada para iniciante. Tudo é analisado localmente no seu navegador: grátis, privado, sem upload.",
 drop:"🎵 Arraste um arquivo de áudio aqui (mp3, wav, ogg…)",choose:"Escolher música",orDemo:"ou teste uma demonstração:",
 privacy:"🔒 Seu arquivo nunca sai do aparelho. A análise é honesta: as cifras são estimadas do áudio — confie no medidor de confiança e use o ouvido como juiz final.",
@@ -573,7 +618,12 @@ sheetHint:"Pauta com clave de sol, as notas dos acordes detectados em cada compa
 sheetTitle:"CifraViva 🎸 ChordFlow — partitura",
 cifraH:"🎸 Folha de cifra",cifraPdf:"🖨️ Salvar cifra em PDF / imprimir",songName:"Nome da música",
 cifraHint:"A folha clássica de escola de violão: título, tom, batida/andamento, letra com a cifra vermelha acima do ponto exato onde o acorde muda, seções e diagramas dos acordes embaixo. Cole abaixo a sua própria letra — em português, inglês, espanhol, qualquer idioma — ou a sua música autoral; nada é buscado na internet. Sem letra, a folha mostra a progressão de acordes.",
-batida:"Batida / andamento",keyOf:"Tom",instrumental:"Instrumental — progressão de acordes"}};
+batida:"Batida / andamento",keyOf:"Tom",instrumental:"Instrumental — progressão de acordes",
+transcribeHere:"🎤 Transcrever a letra",
+lyricsFullH:"📜 Letra completa — escrita abaixo das cifras",
+lyricsFullHint:"A própria letra da música, a história dela, escrita por inteiro: transcrita do áudio ou colada por você, em qualquer idioma. Nada é inventado nem buscado na internet — se estiver vazia, aperte “Transcrever a letra” acima ou cole a letra, e ela aparece aqui e abaixo das cifras na hora.",
+lyricsPdf:"🖨️ Salvar letra completa em PDF / imprimir",fullLyrics:"Letra completa",
+noLyricsYet:"📝 A letra ainda não está escrita aqui. Aperte “🎤 Transcrever a letra” (bem ao lado da música) e deixe ela tocar em voz alta perto do microfone — ou cole/digite a letra na caixa da letra. Assim que ela existir, as palavras aparecem escritas abaixo das cifras aqui, na caixa da letra completa e nos PDFs."}};
 let lang="en";const T=()=>I18N[lang];
 function applyLang(){document.querySelectorAll("[data-i]").forEach(el=>el.textContent=T()[el.dataset.i]||"");
   document.querySelectorAll("[data-i-ph]").forEach(el=>el.placeholder=T()[el.dataset.iPh]||"");
@@ -581,7 +631,7 @@ function applyLang(){document.querySelectorAll("[data-i]").forEach(el=>el.textCo
   document.documentElement.lang=lang==="en"?"en":"pt-BR";
   if(!lyricLangTouched)$("lyricLang").value=lang==="en"?"en-US":"pt-BR";
   renderTranscribeStatus();
-  renderField();renderLibrary();renderSheet();renderCifra();updateStage(true)}
+  renderField();renderLibrary();renderSheet();renderCifra();renderLyricsFull();updateStage(true)}
 document.getElementById("langBtn").onclick=()=>{lang=lang==="en"?"pt":"en";applyLang()};
 
 /* player state */
@@ -617,7 +667,7 @@ function loadSamples(samples,sr,name){
     $("stBpm").textContent=analysis.bpm||"—";
     $("stConf").textContent=analysis.confidence+"%";
     $("fieldKey").value=analysis.key.root;$("fieldMode").value=analysis.key.mode;renderField();
-    renderTimeline();renderSheet();syncLyrics();renderCifra();
+    renderTimeline();renderSheet();syncLyrics();renderCifra();renderLyricsFull();
     $("status").textContent="🎵 "+name+" — "+T().ready;
     updateStage(true);
   },30);
@@ -700,13 +750,14 @@ function cifraHTML(){
     const prog=analysis.segments.map(seg=>transposeChord(seg.chord,transpose));
     const rows=[];for(let i=0;i<prog.length;i+=4)rows.push(prog.slice(i,i+4));
     body=`<div class="sec">[${T().instrumental}]</div>`+rows.map(r=>
-      `<div class="ln2"><div class="lyr">${r.map(c=>`<b style="color:#d40000">${escapeHtml(c)}</b>`).join(" &nbsp;|&nbsp; ")}</div></div>`).join("");
+      `<div class="ln2"><div class="lyr">${r.map(c=>`<b style="color:#d40000">${escapeHtml(c)}</b>`).join(" &nbsp;|&nbsp; ")}</div></div>`).join("")
+      +`<div class="nolyric">${escapeHtml(T().noLyricsYet)}</div>`;
   }
   const diags=usedChords(analysis.segments,transpose).map(c=>
     `<div class="d">${diagramSVG(c,true)}</div>`).join("");
   return `<div class="folha"><div class="batida">${T().batida}<br><b>♩ = ${analysis.bpm||"—"} BPM</b><br>4/4</div>
 <h3>${title}</h3><div class="meta">${T().keyOf}: <b>${keyName} ${T()[analysis.key.mode]}</b> · ${T().confidence}: ${analysis.confidence}%</div>
-${body}<div class="diags">${diags}</div></div>`;
+${body}<div class="diags">${diags}</div>${fullLyricsHTML($("lyricsIn").value,songName,T().noLyricsYet,T().fullLyrics)}</div>`;
 }
 function renderCifra(){const card=$("cifraCard");if(!analysis){card.hidden=true;return}
   card.hidden=false;$("cifraOut").innerHTML=cifraHTML()}
@@ -725,6 +776,33 @@ p{color:#555;font-size:13px}@media print{body{margin:10mm}}</style></head><body>
 <p>${T().cifraHint}</p><p>CifraViva 🎸 ChordFlow — ludwil-agent.github.io/cifraviva-chordflow</p>
 <script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
   w.document.close()};
+/* full written lyrics box (below the cifra sheet) + its PDF */
+function renderLyricsFull(){const card=$("lyricsFullCard");if(!analysis){card.hidden=true;return}
+  card.hidden=false;
+  const keyName=NOTES[((analysis.key.root+transpose)%12+12)%12];
+  $("lyricsFullOut").innerHTML=`<div class="fullLyricsBox"><h3>${escapeHtml(songName||"CifraViva 🎸 ChordFlow")}</h3>`+
+    `<div class="meta">${T().keyOf}: <b>${keyName} ${T()[analysis.key.mode]}</b> · ♩ = ${analysis.bpm||"—"} BPM</div>`+
+    fullLyricsHTML($("lyricsIn").value,"",T().noLyricsYet,T().fullLyrics)+`</div>`}
+$("lyricsPdf").onclick=()=>{if(!analysis)return;
+  const w=window.open("","_blank");if(!w){window.print();return}
+  const keyName=NOTES[((analysis.key.root+transpose)%12+12)%12];
+  w.document.write(`<!DOCTYPE html><html lang="${lang}"><head><meta charset="UTF-8"><title>${escapeHtml(songName||T().fullLyrics)}</title>
+<style>body{font-family:Georgia,serif;margin:24px;color:#111}h1{font-family:system-ui,sans-serif;font-size:34px;margin:0 0 2px}
+.meta{color:#444;font-size:14px;margin-bottom:10px}.fullLyrics h4{font-family:system-ui,sans-serif;font-size:24px;margin:14px 0 8px}
+.fullLyrics .sec{font-weight:800;font-family:system-ui,sans-serif;margin:18px 0 6px;font-size:18px}
+.fullLyrics .verse{font-size:21px;line-height:1.55;white-space:pre-wrap;margin:2px 0}
+.fullLyrics .empty{border:2px dashed #d40000;border-radius:12px;padding:16px;color:#7a0030;font-family:system-ui,sans-serif;font-size:17px;line-height:1.5}
+p{color:#555;font-size:13px}@media print{body{margin:10mm}}</style></head><body>
+<h1>${escapeHtml(songName||"CifraViva 🎸 ChordFlow")}</h1>
+<div class="meta">${T().keyOf}: <b>${keyName} ${T()[analysis.key.mode]}</b> · ♩ = ${analysis.bpm||"—"} BPM</div>
+${fullLyricsHTML($("lyricsIn").value,songName,T().noLyricsYet,T().fullLyrics)}
+<p>${T().lyricsFullHint}</p><p>CifraViva 🎸 ChordFlow — ludwil-agent.github.io/cifraviva-chordflow</p>
+<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
+  w.document.close()};
+/* transcribe shortcuts: right next to the song, on the cifra sheet and on the lyrics box */
+["transcribeBtn2","transcribeBtn3","transcribeBtn4"].forEach(id=>{
+  const b=$(id);if(b)b.onclick=()=>{$("transcribeBtn").scrollIntoView({behavior:"smooth",block:"center"});
+    setTimeout(()=>$("transcribeBtn").click(),350)}});
 /* lyrics */
 let lyricLines=[];
 function syncLyrics(){
@@ -737,10 +815,10 @@ function syncLyrics(){
     const seg=analysis.segments[currentSeg(t)];
     return `<div class="ln" data-t="${t}"><span class="ch">${seg?transposeChord(seg.chord,transpose):""}</span> ${ln.replace(/</g,"&lt;")}</div>`}).join("");
 }
-$("lyricsBtn").onclick=()=>{syncLyrics();renderCifra()};
+$("lyricsBtn").onclick=()=>{syncLyrics();renderCifra();renderLyricsFull();$("lyricsFullCard").scrollIntoView({behavior:"smooth"})};
 /* editing the lyrics by hand invalidates transcription timing (equal slices return) */
 let fillingLyrics=false;
-$("lyricsIn").addEventListener("input",()=>{if(!fillingLyrics)lyricTimes=null});
+$("lyricsIn").addEventListener("input",()=>{if(!fillingLyrics)lyricTimes=null;syncLyrics();renderCifra();renderLyricsFull()});
 /* ---- automatic lyric transcription (Web Speech API, honest fallback) ---- */
 $("lyricLang").innerHTML=LYRIC_LANGS.map(([v,label])=>`<option value="${v}">${label}</option>`).join("");
 $("lyricLang").value="en-US";
@@ -764,7 +842,8 @@ function finishTranscription(failed){
     /* timing only stays exact when the box held nothing but this transcription */
     lyricTimes=existing?null:built.times;
     transcribeMsgKey="transcribeDone";
-    syncLyrics();renderCifra();
+    syncLyrics();renderCifra();renderLyricsFull();
+    $("cifraCard").scrollIntoView({behavior:"smooth"});
   }else{
     transcribeMsgKey=failed?"transcribeFail":"transcribeEmpty";
     $("lyricsIn").focus();
@@ -815,7 +894,7 @@ $("transcribeBtn").onclick=()=>{
     if(transcribing&&buffer&&!playing&&pos()>=buffer.duration-0.2)finishTranscription(false);
   },600);
 };
-$("songTitle").oninput=e=>{songName=e.target.value;renderSheet();renderCifra()};
+$("songTitle").oninput=e=>{songName=e.target.value;renderSheet();renderCifra();renderLyricsFull()};
 function highlightLyric(p){if(!lyricLines.length||!analysis)return;
   let idx;
   if(Array.isArray(lyricTimes)&&lyricTimes.length===lyricLines.length){

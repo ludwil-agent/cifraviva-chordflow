@@ -49,6 +49,15 @@ Wilson pediu a letra da música na cifra, com transcrição da própria música 
 - Ajuste musical junto: o acorde que já está soando no começo do verso agora aparece acima da primeira sílaba.
 - Testes (28/28): detecção de suporte (com/sem reconhecimento), repartição de versos em pt/en/es, transcrição simulada com tempos gerando a folha com cifra em cada verso e C no primeiro verso, reserva manual por fatias iguais, edição da letra caindo para a reserva com segurança, seções preservadas, regressão da demo (tom Dó maior, BPM 100) e sintaxe dos dois scripts. Limitação honesta: o reconhecimento de fala em si depende do navegador/microfone da pessoa e não pôde ser exercitado neste ambiente de teste — o fluxo ao redor dele foi testado com transcrição simulada.
 
+## Evolução 24/12/2026 — letra completa escrita abaixo das cifras 📜
+Wilson olhou o aplicativo e reforçou: a parte harmônica/notas/cifras está legal, mas ele quer a **letra da música escrita** — a própria letra, a história da música — abaixo das cifras e para salvar em PDF. O problema era visibilidade: a letra só aparecia depois de transcrever/colar, numa caixa separada abaixo de tudo, e sem letra a folha mostrava só a progressão. Correção bem visível:
+- **Botão "🎤 Transcrever a letra" bem ao lado da música** (nos controles do palco, e também na folha de cifra e na caixa da letra); a caixa da letra subiu para logo depois do palco.
+- **Letra escrita abaixo das cifras na folha de cifra** (letra completa, com seções, depois dos diagramas) e **caixa própria de letra completa** logo abaixo da cifra, com o nome da música, tom e BPM.
+- **PDFs**: o PDF da cifra inclui a letra completa abaixo das cifras; botão próprio **"Salvar letra completa em PDF / imprimir"** na caixa da letra.
+- Assim que a pessoa transcreve ou cola/digita, a letra aparece **na hora** abaixo das cifras (atualização ao digitar; ao terminar a transcrição, a tela rola até a folha de cifra).
+- Sem letra ainda, a folha e a caixa mostram aviso claro com o caminho (transcrever ou colar) — nada inventado, nenhuma letra buscada na internet, como sempre.
+- Testes (12/12): ordem das caixas na página, botão junto da música, demo Dó maior com letra fictícia (seções preservadas, cifra acima de cada verso, letra completa com nome da música), placeholder sem letra, escape de HTML, transcrição simulada e sintaxe dos dois scripts.
+
 ## Próximos passos
 - Divulgar na AI Lounge junto aos outros projetos (agente principal, com tradução e aprovação de Wilson) e colher feedback de músicos/testadores.
 - Testar com músicas reais de Wilson (composições dele e feitas com IA) e ajustar a precisão.
