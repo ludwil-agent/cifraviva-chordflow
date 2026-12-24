@@ -14,15 +14,16 @@ So: drop the audio file, press play, and watch the chord of the moment big on sc
 - 🎸 **Chords in sync** with playback: current chord huge, next chord preview, clickable timeline.
 - 🎼 **Key + BPM detection** with an honest confidence meter.
 - 📝 **Lyrics sync**: paste the lyrics, verses are split and highlighted with the chord above each line.
+- 🎼 **Sheet music**: estimated transcription below the stage — treble-clef staff, the detected chords' notes in each 4/4 measure, chord symbol above, key signature, BPM and confidence — with a **Save as PDF / print** button for a clean sheet.
 - 🧠 **Music theory for beginners**: harmonic field of the key, chord functions (tonic / subdominant / dominant) explained simply.
 - 👆 **Guitar diagrams** for every chord, plus a chord library.
 - 🔁 **Study tools**: transpose (+/−), slow down playback, loop a section, metronome, microphone tuner.
-- 🌎 English by default, one-click PT 🇧🇷.
+- 🌎 English by default — the language button shows the current language's flag: EN 🇺🇸 = English, PT 🇧🇷 = Portuguese.
 - ▶️ Three built-in demo songs (original, generated in your browser) to try instantly.
 
 ## Honest limits
 
-Chord detection from audio is estimation, not magic. Clean recordings with clear harmony work best; dense mixes, heavy distortion or lots of modulation will confuse it. The confidence meter tells you how much to trust it — your ear is the final judge. Separating instruments / note-by-note sheet music is a future phase, not in this prototype.
+Chord detection from audio is estimation, not magic. Clean recordings with clear harmony work best; dense mixes, heavy distortion or lots of modulation will confuse it. The confidence meter tells you how much to trust it — your ear is the final judge. The sheet music is an estimated transcription of the detected chords, not a note-by-note score of every instrument; separating instruments is a future phase.
 
 ## Tech
 
@@ -44,8 +45,8 @@ A CifraViva nasceu de uma dor real: você compõe uma música (talvez com IA), a
 
 Então: jogue o arquivo de áudio, aperte o play e veja o acorde do momento bem grande na tela — com o próximo acorde, o diagrama do violão, o tom, o BPM e *por que* aquele acorde está ali, explicado em linguagem simples.
 
-Tudo é analisado **localmente no seu navegador**: nada é enviado para servidor, grátis e privado. Inclui letra sincronizada, campo harmônico, transposição, repetir trecho, metrônomo e afinador.
+Tudo é analisado **localmente no seu navegador**: nada é enviado para servidor, grátis e privado. Inclui letra sincronizada, campo harmônico, transposição, repetir trecho, metrônomo, afinador e **partitura** (transcrição estimada dos acordes detectados, pauta com clave de sol e cifra acima de cada compasso) com botão para **salvar em PDF**. O botão de idioma mostra a bandeira da linguagem atual: EN 🇺🇸 = inglês, PT 🇧🇷 = português.
 
-**Limite honesto:** detectar cifra de áudio é estimativa, não mágica. O medidor de confiança mostra quanto confiar — o ouvido é o juiz final.
+**Limite honesto:** detectar cifra de áudio é estimativa, não mágica. O medidor de confiança mostra quanto confiar — o ouvido é o juiz final. A partitura é a transcrição estimada dos acordes, não nota por nota de cada instrumento.
 
 Feedback de músicos, iniciantes e professores é muito bem-vindo! Projeto aberto de **Wilson de Jesus (Ludwil Unity)**, São Paulo.

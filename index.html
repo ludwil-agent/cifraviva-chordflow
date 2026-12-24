@@ -48,7 +48,7 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 <h1>🎸 CifraViva <span class="g">ChordFlow</span></h1>
 <p class="sub" data-i="tagline"></p>
 </div>
-<button id="langBtn">PT 🇧🇷</button>
+<button id="langBtn">EN 🇺🇸</button>
 </header>
 
 <section class="card">
@@ -96,6 +96,13 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 <div class="stat" style="text-align:left"><span data-i="diagram"></span><div id="diagram" style="text-align:center"></div></div>
 <div class="stat" style="text-align:left"><span data-i="theory"></span><p id="theory" style="margin:8px 0"></p></div>
 </div>
+</section>
+
+<section class="card" id="sheetCard" hidden>
+<h2 data-i="sheetH"></h2>
+<p class="mut small" data-i="sheetHint"></p>
+<div class="row"><button id="sheetPdf" class="primary" data-i="sheetPdf"></button></div>
+<div id="sheetOut" style="overflow-x:auto;background:#fff;border-radius:12px;padding:8px;margin-top:12px"></div>
 </section>
 
 <section class="card">
@@ -307,7 +314,86 @@ function diagramSVG(chord){
   });
   return s+"</svg>";
 }
-if(typeof module!=="undefined")module.exports={NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG};
+/* ============ Sheet music (estimated transcription of detected chords) ============ */
+function chordTones(name){const p=parseChord(name);if(!p)return[];
+  const third=p.qual==="m"||p.qual==="dim"?3:4,fifth=p.qual==="dim"?6:7;
+  return[0,third,fifth].map(iv=>{const midi=60+p.root+iv,pc=((midi%12)+12)%12;
+    return{midi,pc,name:NOTES[pc],octave:Math.floor(midi/12)-1}})}
+function buildMeasures(segments,bpm){
+  const beat=60/(bpm||100),measures=[];let cur=[],curBeats=0;
+  for(const seg of segments){
+    let remaining=Math.max(1,Math.min(32,Math.round((seg.end-seg.start)/beat))),first=true;
+    while(remaining>0){
+      const take=Math.min(4-curBeats,remaining);
+      cur.push({chord:seg.chord,beats:take,tieFrom:!first,tieTo:remaining>take});
+      curBeats+=take;remaining-=take;first=false;
+      if(curBeats===4){measures.push(cur);cur=[];curBeats=0}
+    }
+  }
+  if(cur.length)measures.push(cur);
+  return measures;
+}
+const LETTER_IDX={C:0,D:1,E:2,F:3,G:4,A:5,B:6};
+function staffPos(tone){return tone.octave*7+LETTER_IDX[tone.name[0]]-30} /* E4 bottom line = 0, F5 top line = 8 */
+const FIFTHS={0:0,7:1,2:2,9:3,4:4,11:5,6:6,5:-1,10:-2,3:-3,8:-4,1:-5};
+function keySignature(root,mode){
+  const relMajor=mode==="minor"?(root+3)%12:root,n=FIFTHS[relMajor]||0;
+  if(n>0)return{sym:"♯",positions:[8,5,9,6,3,7,4].slice(0,n)};
+  if(n<0)return{sym:"♭",positions:[4,7,3,6,2,5,1].slice(0,-n)};
+  return{sym:"",positions:[]};
+}
+function sheetSVG(analysis,transpose,labels){
+  transpose=transpose||0;labels=labels||{};
+  const measures=buildMeasures(analysis.segments,analysis.bpm);
+  const perSystem=4,W=960,left=96,right=36,measureW=(W-left-right)/perSystem;
+  const sysH=158,top0=64,lineGap=10;
+  const systems=Math.max(1,Math.ceil(measures.length/perSystem));
+  const H=top0+systems*sysH+18;
+  const keyName=NOTES[((analysis.key.root+transpose)%12+12)%12];
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="sheet music" style="background:#fff;min-width:640px">`;
+  s+=`<text x="${W/2}" y="30" font-size="22" font-weight="bold" text-anchor="middle" fill="#1a1430">${labels.title||"CifraViva 🎸 ChordFlow"}</text>`;
+  s+=`<text x="${W/2}" y="52" font-size="14" text-anchor="middle" fill="#444">${labels.key||"Key"}: ${keyName} ${labels.mode||analysis.key.mode} · ♩=${analysis.bpm||"—"} BPM · ${labels.confidence||"Confidence"}: ${analysis.confidence}%</text>`;
+  const sig=keySignature(((analysis.key.root+transpose)%12+12)%12,analysis.key.mode);
+  measures.forEach((measure,mi)=>{
+    const sys=Math.floor(mi/perSystem),col=mi%perSystem;
+    const staffTop=top0+sys*sysH+34,mx=left+col*measureW;
+    const yOf=pos=>staffTop+(8-pos)*lineGap/2;
+    if(col===0){
+      for(let l=0;l<5;l++)s+=`<line x1="40" y1="${staffTop+l*lineGap}" x2="${W-right}" y2="${staffTop+l*lineGap}" stroke="#222" stroke-width="1"/>`;
+      s+=`<text x="42" y="${staffTop+38}" font-size="52" fill="#1a1430">𝄞</text>`;
+      sig.positions.forEach((pos,i)=>{s+=`<text x="${72+i*11}" y="${yOf(pos)+5}" font-size="20" fill="#1a1430">${sig.sym}</text>`});
+      s+=`<text x="${left-14}" y="${staffTop+16}" font-size="16" font-weight="bold" fill="#1a1430">4</text><text x="${left-14}" y="${staffTop+36}" font-size="16" font-weight="bold" fill="#1a1430">4</text>`;
+    }
+    s+=`<text x="${mx+4}" y="${staffTop-34}" font-size="11" fill="#888">${mi+1}</text>`;
+    s+=`<line x1="${mx+measureW}" y1="${staffTop}" x2="${mx+measureW}" y2="${staffTop+4*lineGap}" stroke="#222" stroke-width="${mi===measures.length-1?3:1}"/>`;
+    let beatOff=0;
+    for(const ev of measure){
+      const name=transposeChord(ev.chord,transpose);
+      const x=mx+26+(beatOff+ev.beats/2)/4*(measureW-44);
+      if(!ev.tieFrom)s+=`<text x="${x}" y="${staffTop-16}" font-size="19" font-weight="bold" text-anchor="middle" fill="#b3005e">${name}</text>`;
+      const tones=chordTones(name),positions=tones.map(staffPos);
+      const hollow=ev.beats>=2,stemDown=positions.reduce((a,b)=>a+b,0)/positions.length>=4;
+      tones.forEach((tone,ti)=>{
+        const pos=positions[ti],y=yOf(pos);
+        for(let lp=-2;lp>=pos;lp-=2)if(pos<0)s+=`<line x1="${x-13}" y1="${yOf(lp)}" x2="${x+13}" y2="${yOf(lp)}" stroke="#222"/>`;
+        for(let lp=10;lp<=pos;lp+=2)if(pos>8)s+=`<line x1="${x-13}" y1="${yOf(lp)}" x2="${x+13}" y2="${yOf(lp)}" stroke="#222"/>`;
+        if(tone.name.includes("#"))s+=`<text x="${x-24-(ti%2)*10}" y="${y+6}" font-size="18" fill="#1a1430">♯</text>`;
+        s+=`<ellipse cx="${x}" cy="${y}" rx="7.5" ry="5.2" transform="rotate(-18 ${x} ${y})" fill="${hollow?"#fff":"#1a1430"}" stroke="#1a1430" stroke-width="1.6"/>`;
+        if(ev.beats===3)s+=`<circle cx="${x+14}" cy="${y-(pos%2===0?5:0)}" r="2.2" fill="#1a1430"/>`;
+      });
+      if(ev.beats<4){
+        const sx=stemDown?x-7:x+7,ys=positions.map(yOf);
+        const y1=stemDown?Math.max(...ys):Math.min(...ys),y2=stemDown?y1+36:y1-36;
+        s+=`<line x1="${sx}" y1="${y1}" x2="${sx}" y2="${y2}" stroke="#1a1430" stroke-width="1.6"/>`;
+      }
+      if(ev.tieTo)s+=`<path d="M ${x+9} ${yOf(positions[0])-10} q 12 -8 24 0" fill="none" stroke="#1a1430" stroke-width="1.4"/>`;
+      if(ev.tieFrom)s+=`<path d="M ${x-33} ${yOf(positions[0])-10} q 12 -8 24 0" fill="none" stroke="#1a1430" stroke-width="1.4"/>`;
+      beatOff+=ev.beats;
+    }
+  });
+  return s+"</svg>";
+}
+if(typeof module!=="undefined")module.exports={NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG,chordTones,buildMeasures,keySignature,sheetSVG};
 </script>
 <script>
 /* ============ UI ============ */
@@ -329,7 +415,10 @@ funcSub:"Subdominant — the lift. It moves away from home and opens the emotion
 funcDom:"Dominant — tension! It pulls strongly back to the tonic. Feel the urge to resolve?",
 funcOut:"Outside the key — a borrowed/color chord. Songwriters use it for surprise and emotion.",
 degree:"Degree",chord:"Chord",func:"Function",tonic:"Tonic",sub:"Subdominant",dom:"Dominant",
-demoName:"Demo (original, generated in your browser)",err:"Could not read that audio file. Try mp3/wav/ogg."},
+demoName:"Demo (original, generated in your browser)",err:"Could not read that audio file. Try mp3/wav/ogg.",
+sheetH:"🎼 Sheet music (estimated transcription)",sheetPdf:"🖨️ Save as PDF / print",
+sheetHint:"Staff with treble clef, the detected chords' notes in each 4/4 measure and the chord symbol above. Honest note: this is an estimated transcription of the detected chords — not a note-by-note score of every instrument. Save it as PDF to study or share.",
+sheetTitle:"CifraViva 🎸 ChordFlow — sheet music"},
 pt:{tagline:"Jogue qualquer música — sua, feita com IA, qualquer uma — e veja cifras, tom, andamento e letra em sincronia, com a teoria musical explicada para iniciante. Tudo é analisado localmente no seu navegador: grátis, privado, sem upload.",
 drop:"🎵 Arraste um arquivo de áudio aqui (mp3, wav, ogg…)",choose:"Escolher música",orDemo:"ou teste uma demonstração:",
 privacy:"🔒 Seu arquivo nunca sai do aparelho. A análise é honesta: as cifras são estimadas do áudio — confie no medidor de confiança e use o ouvido como juiz final.",
@@ -347,12 +436,15 @@ funcSub:"Subdominante — a elevação. Sai de casa e abre a emoção.",
 funcDom:"Dominante — tensão! Puxa forte de volta para a tônica. Sentiu a vontade de resolver?",
 funcOut:"Fora do tom — acorde emprestado/de cor. Compositores usam para surpresa e emoção.",
 degree:"Grau",chord:"Acorde",func:"Função",tonic:"Tônica",sub:"Subdominante",dom:"Dominante",
-demoName:"Demonstração (original, gerada no seu navegador)",err:"Não consegui ler esse áudio. Tente mp3/wav/ogg."}};
+demoName:"Demonstração (original, gerada no seu navegador)",err:"Não consegui ler esse áudio. Tente mp3/wav/ogg.",
+sheetH:"🎼 Partitura (transcrição estimada)",sheetPdf:"🖨️ Salvar em PDF / imprimir",
+sheetHint:"Pauta com clave de sol, as notas dos acordes detectados em cada compasso 4/4 e a cifra acima. Aviso honesto: é uma transcrição estimada dos acordes detectados — não é partitura nota por nota de cada instrumento. Salve em PDF para estudar ou compartilhar.",
+sheetTitle:"CifraViva 🎸 ChordFlow — partitura"}};
 let lang="en";const T=()=>I18N[lang];
 function applyLang(){document.querySelectorAll("[data-i]").forEach(el=>el.textContent=T()[el.dataset.i]||"");
   document.querySelectorAll("[data-i-ph]").forEach(el=>el.placeholder=T()[el.dataset.iPh]||"");
-  document.getElementById("langBtn").textContent=lang==="en"?"PT 🇧🇷":"EN 🇺🇸";
-  document.documentElement.lang=lang==="en"?"en":"pt-BR";renderField();renderLibrary();updateStage(true)}
+  document.getElementById("langBtn").textContent=lang==="en"?"EN 🇺🇸":"PT 🇧🇷";
+  document.documentElement.lang=lang==="en"?"en":"pt-BR";renderField();renderLibrary();renderSheet();updateStage(true)}
 document.getElementById("langBtn").onclick=()=>{lang=lang==="en"?"pt":"en";applyLang()};
 
 /* player state */
@@ -371,8 +463,8 @@ function stop(){offset=pos();stopSrc();playing=false;$("playBtn").textContent="�
 $("playBtn").onclick=()=>playing?stop():play(offset>=buffer.duration?0:offset);
 $("backBtn").onclick=()=>{const p=Math.max(0,pos()-5);playing?play(p):(offset=p,updateStage())};
 $("speed").onchange=()=>{if(playing)play(pos())};
-$("trUp").onclick=()=>{transpose++;$("trVal").textContent=transpose;renderTimeline();updateStage(true)};
-$("trDown").onclick=()=>{transpose--;$("trVal").textContent=transpose;renderTimeline();updateStage(true)};
+$("trUp").onclick=()=>{transpose++;$("trVal").textContent=transpose;renderTimeline();renderSheet();updateStage(true)};
+$("trDown").onclick=()=>{transpose--;$("trVal").textContent=transpose;renderTimeline();renderSheet();updateStage(true)};
 $("prog").onclick=e=>{if(!buffer)return;const r=e.target.getBoundingClientRect();
   const p=(e.clientX-r.left)/r.width*buffer.duration;playing?play(p):(offset=p,updateStage())};
 
@@ -387,7 +479,7 @@ function loadSamples(samples,sr,name){
     $("stBpm").textContent=analysis.bpm||"—";
     $("stConf").textContent=analysis.confidence+"%";
     $("fieldKey").value=analysis.key.root;$("fieldMode").value=analysis.key.mode;renderField();
-    renderTimeline();syncLyrics();
+    renderTimeline();renderSheet();syncLyrics();
     $("status").textContent="🎵 "+name+" — "+T().ready;
     updateStage(true);
   },30);
@@ -437,6 +529,20 @@ function tick(){cancelAnimationFrame(raf);
     if($("loopOn").checked&&pos()>=$("loopB").value){play(+$("loopA").value);return}
     updateStage();raf=requestAnimationFrame(step)};
   raf=requestAnimationFrame(step)}
+/* sheet music */
+function sheetLabels(){return{title:T().sheetTitle,key:T().key,confidence:T().confidence,mode:T()[analysis.key.mode]}}
+function renderSheet(){const card=$("sheetCard");if(!analysis){card.hidden=true;return}
+  card.hidden=false;$("sheetOut").innerHTML=sheetSVG(analysis,transpose,sheetLabels())}
+$("sheetPdf").onclick=()=>{if(!analysis)return;
+  const svg=sheetSVG(analysis,transpose,sheetLabels());
+  const w=window.open("","_blank");
+  if(!w){window.print();return}
+  w.document.write(`<!DOCTYPE html><html lang="${lang}"><head><meta charset="UTF-8"><title>${T().sheetTitle}</title>
+<style>body{font-family:system-ui,sans-serif;margin:24px;color:#1a1430}svg{width:100%;height:auto;min-width:0!important}
+p{color:#555;font-size:13px}@media print{body{margin:8mm}}</style></head><body>${svg}
+<p>${T().sheetHint}</p><p>CifraViva 🎸 ChordFlow — ludwil-agent.github.io/cifraviva-chordflow</p>
+<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
+  w.document.close()};
 /* lyrics */
 let lyricLines=[];
 function syncLyrics(){

@@ -28,6 +28,12 @@ Decisão de Wilson: fazer do jeito **mais fácil** (não o difícil de separar i
 - Ajuste feito a partir do teste: bônus honesto de primeiro/último acorde na detecção de tom, para desempatar maior/menor relativos (ex.: C–G–Am–F).
 - Varredura de segredos limpa: nenhum dado real, nenhuma chave, nenhuma música com direitos autorais embutida.
 
+## Evolução 24/12/2026 — partitura + botão de idioma 🎼
+Pedido de Wilson testando no celular: (1) corrigir o botão de idioma invertido — bandeira do país = linguagem daquele país (EN 🇺🇸 = inglês, PT 🇧🇷 = português; a mesma correção foi feita no QuickFill Vault); (2) partitura da música abaixo, com cifras e notas certinhas, salvável em PDF.
+- **Partitura**: seção nova abaixo do palco — pauta com clave de sol, armadura de clave do tom, compasso 4/4, notas dos acordes detectados (fundamental/terça/quinta) no tempo de cada compasso, cifra acima de cada acorde, tom, BPM e confiança no cabeçalho. Acorde longo atravessa compassos com ligadura; transpor o tom atualiza a partitura junto. Botão **Salvar em PDF / imprimir** abre folha limpa pronta para salvar em PDF.
+- Aviso honesto na tela e no README: transcrição **estimada** dos acordes detectados, não partitura nota por nota de cada instrumento (essa continua sendo a fase difícil, mais para frente).
+- Testes: demo C–G–Am–F analisada (tom Dó maior, BPM 100, confiança 93%) gerou 8 compassos exatos, um acorde por compasso; notas dos acordes conferidas (C = Dó-Mi-Sol, Am = Lá-Dó-Mi, G = Sol-Si-Ré); 24 cabeças de nota, clave de sol, transposição da partitura, armaduras e ligadura de acorde longo — **17/17 passando**, incluindo o botão de idioma nos dois sentidos nos dois aplicativos.
+
 ## Próximos passos
 - Divulgar na AI Lounge junto aos outros projetos (agente principal, com tradução e aprovação de Wilson) e colher feedback de músicos/testadores.
 - Testar com músicas reais de Wilson (composições dele e feitas com IA) e ajustar a precisão.
