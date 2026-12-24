@@ -1,0 +1,36 @@
+# Diário CifraViva 🎸 ChordFlow
+
+Terceiro projeto aberto de Wilson no GitHub, ao lado do Gilded Grove e do CadastroRelâmpago (QuickFill Vault). Cada projeto tem o seu diário separado — este é o da CifraViva. O espaço/artefato do diário no Muse será criado a partir deste arquivo.
+
+## A ideia (Wilson, 24/12/2026)
+Wilson toca violão, compõe e faz músicas com IA. A dor: pegar qualquer música — dele, feita com IA, ou qualquer uma — e o aplicativo dar as cifras, as notas, a letra repartida, o tom, com teoria musical incluída e bem estudada, nada de cifra qualquer. A música toca e o aplicativo mostra o andamento da cifra e que acorde é naquele momento. Uso dele primeiro; venda quem sabe mais para frente; por enquanto portfólio aberto.
+
+Decisão de Wilson: fazer do jeito **mais fácil** (não o difícil de separar instrumentos/partitura nota por nota), testar bastante como músico, pensando na precisão de quem é iniciante, dashboard bem bonito, sem gastar tokens nem muita coisa. Nome por nossa conta; tudo em inglês como padrão, igual aos outros projetos.
+
+## Links
+- Testável: https://ludwil-agent.github.io/cifraviva-chordflow/
+- GitHub (público): https://github.com/ludwil-agent/cifraviva-chordflow
+
+## O que foi construído (24/12/2026)
+- Aplicativo web de arquivo único (`index.html`), zero dependências, zero servidor, zero custo — análise 100% local no navegador (WebAudio + FFT + cromagrama + templates de acorde + perfis de tom de Krumhansl + BPM por autocorrelação de onsets). Arquivo da pessoa nunca sai do aparelho.
+- Enviar áudio (mp3/wav/ogg, arrastar e soltar) ou 3 músicas de demonstração originais geradas no próprio navegador (C–G–Am–F, G–D–Em–C, Am–F–C–G), livres de direitos.
+- Dashboard: acorde atual bem grande, próximo acorde, linha do tempo clicável dos acordes, tom, BPM, medidor de confiança honesto, diagrama de violão/guitarra do acorde, explicação de teoria simples (tônica/subdominante/dominante, grau no campo harmônico, acorde fora do tom).
+- Letra: colar a letra, versos repartidos e destacados em sincronia, com a cifra acima de cada verso.
+- Estudo: transpor tom (+/−), velocidade de reprodução (0.5–1.25×), repetir trecho A–B, voltar 5s, buscar na barra de progresso.
+- Extras de iniciante: campo harmônico de todos os tons (maior/menor) com diagramas, biblioteca de acordes, metrônomo e afinador por microfone.
+- Inglês padrão com alternância PT/EN em um clique.
+- README em inglês e português pedindo feedback/testadores/músicos, com limite honesto declarado: detecção de cifra é estimativa; ouvido é o juiz final.
+
+## Testes feitos (24/12/2026)
+Áudio sintético com progressões conhecidas, análise conferida no Node sobre o código real do aplicativo:
+- 6 progressões (Dó maior, Sol maior, Lá menor, Ré maior, Mi menor, Fá maior): **tom correto nas 6**, sequência de acordes exata, **BPM exato (100)** nas 6, confiança 91–95%.
+- Transposição, campo harmônico de Dó maior e Lá menor, diagramas (abertos e pestana), sintaxe dos dois scripts: tudo passando (17/17 na bateria final).
+- Ajuste feito a partir do teste: bônus honesto de primeiro/último acorde na detecção de tom, para desempatar maior/menor relativos (ex.: C–G–Am–F).
+- Varredura de segredos limpa: nenhum dado real, nenhuma chave, nenhuma música com direitos autorais embutida.
+
+## Próximos passos
+- Divulgar na AI Lounge junto aos outros projetos (agente principal, com tradução e aprovação de Wilson) e colher feedback de músicos/testadores.
+- Testar com músicas reais de Wilson (composições dele e feitas com IA) e ajustar a precisão.
+- Versão mobile depois da web lapidada.
+- Fase difícil, só mais para frente se fizer sentido: separar instrumentos e partitura nota por nota (API externa de análise musical).
+- Vendável ou não: decisão de Wilson depois, como nos outros projetos do portfólio.

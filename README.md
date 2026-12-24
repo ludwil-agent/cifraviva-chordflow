@@ -1,0 +1,51 @@
+# CifraViva 🎸 ChordFlow
+
+**Drop any song — see its chords, key, tempo and lyrics in sync.**
+
+▶️ **Try it now:** https://ludwil-agent.github.io/cifraviva-chordflow/
+
+CifraViva was born from a real pain: you compose a song (maybe with AI), you love it… and then you have no idea how to play it on guitar. Chord sites are often wrong, and figuring out the key by ear is hard when you're starting out.
+
+So: drop the audio file, press play, and watch the chord of the moment big on screen — with the next chord coming, the guitar diagram, the key, the BPM, and *why* that chord is there, explained in plain language.
+
+## What it does
+
+- 🎵 **Any audio file** (mp3/wav/ogg) — analyzed **100% locally in your browser**. Nothing is uploaded, ever.
+- 🎸 **Chords in sync** with playback: current chord huge, next chord preview, clickable timeline.
+- 🎼 **Key + BPM detection** with an honest confidence meter.
+- 📝 **Lyrics sync**: paste the lyrics, verses are split and highlighted with the chord above each line.
+- 🧠 **Music theory for beginners**: harmonic field of the key, chord functions (tonic / subdominant / dominant) explained simply.
+- 👆 **Guitar diagrams** for every chord, plus a chord library.
+- 🔁 **Study tools**: transpose (+/−), slow down playback, loop a section, metronome, microphone tuner.
+- 🌎 English by default, one-click PT 🇧🇷.
+- ▶️ Three built-in demo songs (original, generated in your browser) to try instantly.
+
+## Honest limits
+
+Chord detection from audio is estimation, not magic. Clean recordings with clear harmony work best; dense mixes, heavy distortion or lots of modulation will confuse it. The confidence meter tells you how much to trust it — your ear is the final judge. Separating instruments / note-by-note sheet music is a future phase, not in this prototype.
+
+## Tech
+
+Single `index.html`, zero dependencies, zero server, zero cost. WebAudio + FFT chromagram + chord-template matching + Krumhansl key profiles + onset-autocorrelation BPM, all in vanilla JS.
+
+## Feedback welcome 🙏
+
+Musicians, beginners, teachers: try it with your own songs and tell us what it got right or wrong. Issues and ideas are very welcome — this is an open portfolio project by **Wilson de Jesus (Ludwil Unity)**, São Paulo, Brazil, alongside [Gilded Grove](https://github.com/ludwil-agent/gilded-grove-deckbuilder) and [QuickFill Vault](https://github.com/ludwil-agent/quickfill-vault).
+
+---
+
+# CifraViva 🎸 ChordFlow (Português)
+
+**Jogue qualquer música — veja cifras, tom, andamento e letra em sincronia.**
+
+▶️ **Teste agora:** https://ludwil-agent.github.io/cifraviva-chordflow/
+
+A CifraViva nasceu de uma dor real: você compõe uma música (talvez com IA), ama a música… e não sabe como tocar no violão. Sites de cifra erram muito, e tirar o tom de ouvido é difícil para quem está começando.
+
+Então: jogue o arquivo de áudio, aperte o play e veja o acorde do momento bem grande na tela — com o próximo acorde, o diagrama do violão, o tom, o BPM e *por que* aquele acorde está ali, explicado em linguagem simples.
+
+Tudo é analisado **localmente no seu navegador**: nada é enviado para servidor, grátis e privado. Inclui letra sincronizada, campo harmônico, transposição, repetir trecho, metrônomo e afinador.
+
+**Limite honesto:** detectar cifra de áudio é estimativa, não mágica. O medidor de confiança mostra quanto confiar — o ouvido é o juiz final.
+
+Feedback de músicos, iniciantes e professores é muito bem-vindo! Projeto aberto de **Wilson de Jesus (Ludwil Unity)**, São Paulo.
