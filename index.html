@@ -73,6 +73,21 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 .fullLyrics .sec,.fullLyricsBox .sec{font-weight:800;font-family:system-ui,sans-serif;margin:18px 0 6px;font-size:18px}
 .fullLyrics .verse,.fullLyricsBox .verse{font-size:21px;line-height:1.55;white-space:pre-wrap;margin:2px 0}
 .fullLyrics .empty,.fullLyricsBox .empty{border:2px dashed #d40000;border-radius:12px;padding:16px;color:#7a0030;font-family:system-ui,sans-serif;font-size:17px;line-height:1.5}
+/* practice bar: metronome + loop, big and visible in play-along mode */
+#practiceBar{background:rgba(61,220,151,.10);border:2px solid var(--grn);border-radius:16px;padding:14px;margin:12px 0}
+#practiceBar .prow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+#practiceBar button{font-size:16px;padding:12px 16px}
+#practiceBar button.on{background:linear-gradient(90deg,var(--acc),var(--acc2));color:#1a0f2e;font-weight:800;border:none}
+#practiceBeat{font-size:22px;letter-spacing:4px;color:var(--acc)}
+#loopStatus{font-weight:700;color:var(--grn)}
+/* key-over-time track: one block per key section, width = duration */
+#keyTrack{display:flex;gap:4px;margin:8px 0 4px}
+.keySeg{flex-basis:0;min-width:56px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px;padding:8px 6px;text-align:center;cursor:pointer;overflow:hidden}
+.keySeg b{display:block;font-size:17px;white-space:nowrap}
+.keySeg small{color:var(--mut);white-space:nowrap}
+.keySeg.alt{background:rgba(255,92,168,.16);border-color:var(--acc2)}
+.keySeg.on{outline:3px solid var(--acc);background:rgba(255,179,71,.20)}
+.folha .keychange{margin:18px 0 4px;padding:8px 12px;border:2px solid #b3005e;border-radius:10px;color:#b3005e;font-family:system-ui,sans-serif;font-weight:800;font-size:17px;background:#fff0f7}
 @media(max-width:640px){.stat b{font-size:20px}.folha{padding:20px 16px}.folha .batida{float:none;text-align:left;margin-bottom:10px}.folha .lyr{font-size:19px}}
 </style>
 </head>
@@ -97,6 +112,7 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 <button data-demo="0">▶ Demo 1 · C–G–Am–F</button>
 <button data-demo="1">▶ Demo 2 · G–D–Em–C</button>
 <button data-demo="2">▶ Demo 3 · Am–F–C–G</button>
+<button data-demo="3">▶ Demo 4 · C→D ⤴</button>
 </div>
 <div class="row" style="justify-content:center;margin-top:10px">
 <label><span data-i="lyricLang"></span> <select id="lyricLang"></select></label>
@@ -122,7 +138,32 @@ footer{color:var(--mut);text-align:center;margin-top:30px}
 <button id="playAlongBtn" data-i="playAlong"></button>
 <button id="wrongBtn" data-i="wrongChord"></button>
 </div>
+<!-- Practice bar: metronome + repeat-section loop, shown big in
+     play-along mode (Mateus Farha's study tools, easy to reach) -->
+<div id="practiceBar" hidden>
+<b data-i="practiceH"></b> <span class="mut small" data-i="practiceHint"></span>
+<div class="prow">
+<button id="practiceMetroBtn" data-i="metroStart"></button>
+<label><input type="number" id="practiceMetroBpm" value="90" min="30" max="240" style="width:80px"> BPM</label>
+<span id="practiceBeat">○○○○</span>
+</div>
+<div class="prow">
+<button id="setLoopA" data-i="setA"></button>
+<button id="setLoopB" data-i="setB"></button>
+<label>A <input type="number" id="practiceLoopA" value="0" min="0" step="1" style="width:70px">s</label>
+<label>B <input type="number" id="practiceLoopB" value="8" min="1" step="1" style="width:70px">s</label>
+<button id="practiceLoopBtn" data-i="loopStart"></button>
+<button id="clearLoop" data-i="loopClear"></button>
+<span id="loopStatus"></span>
+</div>
+</div>
 <progress id="prog" value="0" max="100"></progress>
+<!-- Key over time: segments proportional to duration, tap to jump -->
+<div id="keyTrackWrap" hidden>
+<div class="small mut" data-i="keyTrackH"></div>
+<div id="keyTrack"></div>
+<div class="small mut" id="keyTrackNote"></div>
+</div>
 <div id="correctBox" hidden></div>
 </section>
 
@@ -293,7 +334,7 @@ function analyzeSamples(samples,sr){
   merged=merged.filter((s,i,a)=>!(i>0&&i<a.length-1&&a[i-1].chord===a[i+1].chord&&(s.end-s.start)<1.2));
   for(let i=1;i<merged.length;i++)if(merged[i].chord===merged[i-1].chord){merged[i-1].end=merged[i].end;merged.splice(i,1);i--}
   const key=detectKey(totalChroma,merged[0]&&merged[0].chord,merged[merged.length-1]&&merged[merged.length-1].chord);
-  return{key,segments:merged,duration:samples.length/sr,
+  return{key,keySegments:detectKeySegments(merged),segments:merged,duration:samples.length/sr,
     confidence:frames.length?Math.round(100*confSum/frames.length):0,
     bpm:detectBpm(samples,sr)};
 }
@@ -403,13 +444,18 @@ function sheetSVG(analysis,transpose,labels){
   transpose=transpose||0;labels=labels||{};
   const measures=buildMeasures(analysis.segments,analysis.bpm);
   const perSystem=4,W=960,left=96,right=36,measureW=(W-left-right)/perSystem;
-  const sysH=158,top0=64,lineGap=10;
+  const sysH=158,top0=labels.keyJourney?88:64,lineGap=10;
+  /* start time of each measure, to mark where the key changes */
+  const beatSec=60/(analysis.bpm||100),measureStart=[];let beatAcc=0;
+  measures.forEach(m=>{measureStart.push(beatAcc*beatSec);
+    beatAcc+=m.reduce((a,ev)=>a+ev.beats,0)});
   const systems=Math.max(1,Math.ceil(measures.length/perSystem));
   const H=top0+systems*sysH+18;
   const keyName=NOTES[((analysis.key.root+transpose)%12+12)%12];
   let s=`<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="sheet music" style="background:#fff;min-width:640px">`;
   s+=`<text x="${W/2}" y="30" font-size="22" font-weight="bold" text-anchor="middle" fill="#1a1430">${labels.title||"CifraViva 🎸 ChordFlow"}</text>`;
   s+=`<text x="${W/2}" y="52" font-size="14" text-anchor="middle" fill="#444">${labels.key||"Key"}: ${keyName} ${labels.mode||analysis.key.mode} · ♩=${analysis.bpm||"—"} BPM · ${labels.confidence||"Confidence"}: ${analysis.confidence}%</text>`;
+  if(labels.keyJourney)s+=`<text x="${W/2}" y="74" font-size="15" font-weight="bold" text-anchor="middle" fill="#b3005e">${escapeHtml(labels.keyJourney)}</text>`;
   const sig=keySignature(((analysis.key.root+transpose)%12+12)%12,analysis.key.mode);
   measures.forEach((measure,mi)=>{
     const sys=Math.floor(mi/perSystem),col=mi%perSystem;
@@ -422,6 +468,11 @@ function sheetSVG(analysis,transpose,labels){
       s+=`<text x="${left-14}" y="${staffTop+16}" font-size="16" font-weight="bold" fill="#1a1430">4</text><text x="${left-14}" y="${staffTop+36}" font-size="16" font-weight="bold" fill="#1a1430">4</text>`;
     }
     s+=`<text x="${mx+4}" y="${staffTop-34}" font-size="11" fill="#888">${mi+1}</text>`;
+    for(const kc of labels.keyChanges||[]){
+      const nextStart=mi+1<measureStart.length?measureStart[mi+1]:Infinity;
+      if(kc.at>=measureStart[mi]-0.01&&kc.at<nextStart-0.01)
+        s+=`<text x="${mx+4}" y="${staffTop-50}" font-size="14" font-weight="bold" fill="#b3005e">⤴ ${escapeHtml(kc.label)}</text>`;
+    }
     s+=`<line x1="${mx+measureW}" y1="${staffTop}" x2="${mx+measureW}" y2="${staffTop+4*lineGap}" stroke="#222" stroke-width="${mi===measures.length-1?3:1}"/>`;
     let beatOff=0;
     for(const ev of measure){
@@ -852,7 +903,133 @@ function chordFromChroma(chroma){
   const m=matchChord(chroma||new Array(12).fill(0));
   return{chord:m.name,strength:Math.max(0,Math.min(1,m.score))};
 }
-if(typeof module!=="undefined")module.exports={cleanLineChords,layoutLineChords,prettySongTitle,langScores,detectLyricLanguage,scoreTranscriptForLanguage,chooseProbeLanguage,WHISPER_MODEL,WHISPER_LANGS,whisperLang,resampleTo16k,planWhisperWindows,segmentsFromWhisper,NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG,chordTones,buildMeasures,keySignature,sheetSVG,escapeHtml,buildCifraLines,usedChords,LYRIC_LANGS,speechRecognitionCtor,splitVerses,normalizePhrase,mergeTranscriptChunk,assembleTranscript,fullLyricsHTML,cleanVerseText,cleanVerses,matchLyricsToTimes,WHISPER_MODELS,applyChordCorrection,noteFromFreq,chordFromChroma};
+/* ============ Key changes over time (Ryan's question, Wilson approved) ============
+   Many songs change key in the middle (the final-chorus lift, a bridge in
+   another key). We track the key section by section with a Viterbi pass
+   over the detected chords: each chord scores how well it belongs to each
+   of the 24 keys (harmonic-field degree weight), and switching key costs
+   a penalty (~2.6 seconds of perfect fit), so one borrowed chord never
+   invents a modulation, but a real new key center wins quickly. Songs
+   usually start/end on the tonic — a small bonus breaks relative
+   major/minor ties. Confidence per section is honest: how well its
+   chords fit the key plus the margin over the best non-relative key.
+   100% local, no cost, same chord segments the sheet already shows —
+   correcting a chord re-runs this and the key track updates. */
+const DEGREE_W={major:[1,.75,.7,.85,.85,.8,.6],minor:[1,.6,.8,.85,.75,.85,.75]};
+function chordKeyFit(chord,root,mode){
+  const field=harmonicField(root,mode);
+  const idx=field.findIndex(x=>x.chord===chord);
+  if(idx>=0)return DEGREE_W[mode][idx];
+  const p=parseChord(chord);if(!p)return 0;
+  const steps=mode==="minor"?MINOR_STEPS:MAJOR_STEPS;
+  const rel=((p.root-root)%12+12)%12;
+  if(steps.includes(rel))return 0.25; /* root in scale, borrowed quality */
+  return -0.15; /* root outside the scale */
+}
+function isTonicChord(chord,root,mode){
+  const p=parseChord(chord);
+  return !!p&&p.root===root&&((mode==="minor")===(p.qual==="m"));
+}
+function detectKeySegments(segments){
+  const segs=(segments||[]).filter(s=>s&&parseChord(s.chord)&&(s.end-s.start)>0);
+  if(!segs.length)return[];
+  const keys=[];for(let r=0;r<12;r++)for(const mode of["major","minor"])keys.push({root:r,mode});
+  const fitCache={};
+  const fit=(chord,ki)=>{const id=chord+"|"+ki;
+    if(fitCache[id]==null)fitCache[id]=chordKeyFit(chord,keys[ki].root,keys[ki].mode);
+    return fitCache[id]};
+  const dur=s=>Math.min(10,s.end-s.start); /* one held chord cannot dominate */
+  const PENALTY=2.6,TONIC_BONUS=1.2;
+  let dp=keys.map((k,ki)=>fit(segs[0].chord,ki)*dur(segs[0])
+    +(isTonicChord(segs[0].chord,k.root,k.mode)?TONIC_BONUS:0));
+  const back=[];
+  for(let i=1;i<segs.length;i++){
+    const ndp=new Array(24),bk=new Array(24);
+    for(let ki=0;ki<24;ki++){
+      let best=-Infinity,bj=ki;
+      for(let pj=0;pj<24;pj++){
+        const v=dp[pj]-(pj===ki?0:PENALTY);
+        if(v>best){best=v;bj=pj}
+      }
+      ndp[ki]=best+fit(segs[i].chord,ki)*dur(segs[i]);bk[ki]=bj;
+    }
+    dp=ndp;back.push(bk);
+  }
+  const lastChord=segs[segs.length-1].chord;
+  let ki=0,bestFinal=-Infinity;
+  keys.forEach((k,i)=>{const v=dp[i]+(isTonicChord(lastChord,k.root,k.mode)?TONIC_BONUS:0);
+    if(v>bestFinal){bestFinal=v;ki=i}});
+  const path=[ki];
+  for(let i=back.length-1;i>=0;i--){ki=back[i][ki];path.unshift(ki)}
+  let sections=[];
+  path.forEach((k,i)=>{
+    const key=keys[k],last=sections[sections.length-1];
+    if(last&&last.root===key.root&&last.mode===key.mode)last.end=segs[i].end;
+    else sections.push({root:key.root,mode:key.mode,start:segs[i].start,end:segs[i].end});
+  });
+  /* a section shorter than 5s is a passing color, not a key change:
+     absorb it into its neighbor, then re-merge equal neighbors */
+  let changed=true;
+  while(changed&&sections.length>1){
+    changed=false;
+    for(let i=0;i<sections.length;i++){
+      if(sections[i].end-sections[i].start<5){
+        if(i>0){sections[i-1].end=sections[i].end;sections.splice(i,1)}
+        else{sections[1].start=sections[0].start;sections.splice(0,1)}
+        changed=true;break;
+      }
+    }
+    for(let i=1;i<sections.length;i++)
+      if(sections[i].root===sections[i-1].root&&sections[i].mode===sections[i-1].mode){
+        sections[i-1].end=sections[i].end;sections.splice(i,1);i--;changed=true}
+  }
+  /* honest confidence: fit of the section's chords + margin over the
+     best key that is not its relative major/minor */
+  for(const sec of sections){
+    const inside=segs.filter(s=>s.start>=sec.start-0.01&&s.start<sec.end-0.01);
+    const totalDur=inside.reduce((a,s)=>a+dur(s),0)||1;
+    const avgFit=(root,mode)=>inside.reduce((a,s)=>a+chordKeyFit(s.chord,root,mode)*dur(s),0)/totalDur;
+    sec.fit=avgFit(sec.root,sec.mode);
+    const relRoot=sec.mode==="minor"?(sec.root+3)%12:(sec.root+9)%12;
+    const relMode=sec.mode==="minor"?"major":"minor";
+    let bestAlt=-Infinity;
+    for(const k of keys){
+      if(k.root===sec.root&&k.mode===sec.mode)continue;
+      if(k.root===relRoot&&k.mode===relMode)continue;
+      bestAlt=Math.max(bestAlt,avgFit(k.root,k.mode));
+    }
+    sec.margin=sec.fit-bestAlt;
+    sec.confidence=Math.round(Math.max(5,Math.min(97,30+50*sec.fit+60*sec.margin)));
+  }
+  return sections;
+}
+function keyAtTime(keySegments,t){
+  const list=keySegments||[];
+  for(let i=list.length-1;i>=0;i--)if(t>=list[i].start-0.01)return list[i];
+  return list[0]||null;
+}
+/* ============ Practice tools logic (Mateus's metronome + loop) ============ */
+function metroIntervalMs(bpm){
+  const b=Math.max(30,Math.min(240,+bpm||90));
+  return 60000/b;
+}
+function beatDots(beatIndex){ /* 4/4 visual: filled dot = current beat */
+  const cur=((beatIndex%4)+4)%4;
+  return [0,1,2,3].map(i=>i===cur?"●":"○").join("");
+}
+function validateLoop(a,b,duration){
+  const dur=Math.max(0,duration||0);
+  let start=Math.max(0,Math.min(dur||Infinity,+a||0));
+  let end=Math.max(0,+b||0);
+  if(dur)end=Math.min(dur,end);
+  if(end<=start+0.5)end=dur?Math.min(dur,start+4):start+4;
+  if(end<=start+0.5){start=Math.max(0,end-4)}
+  return{a:Math.round(start*10)/10,b:Math.round(end*10)/10,valid:end>start+0.5};
+}
+function loopShouldRestart(position,a,b,on){
+  return !!(on&&b>a+0.5&&position>=b);
+}
+if(typeof module!=="undefined")module.exports={cleanLineChords,layoutLineChords,prettySongTitle,langScores,detectLyricLanguage,scoreTranscriptForLanguage,chooseProbeLanguage,WHISPER_MODEL,WHISPER_LANGS,whisperLang,resampleTo16k,planWhisperWindows,segmentsFromWhisper,NOTES,parseChord,transposeChord,harmonicField,chordFunction,detectKey,matchChord,analyzeSamples,generateDemo,fingering,diagramSVG,chordTones,buildMeasures,keySignature,sheetSVG,escapeHtml,buildCifraLines,usedChords,LYRIC_LANGS,speechRecognitionCtor,splitVerses,normalizePhrase,mergeTranscriptChunk,assembleTranscript,fullLyricsHTML,cleanVerseText,cleanVerses,matchLyricsToTimes,WHISPER_MODELS,applyChordCorrection,noteFromFreq,chordFromChroma,chordKeyFit,isTonicChord,detectKeySegments,keyAtTime,metroIntervalMs,beatDots,validateLoop,loopShouldRestart};
 </script>
 <script>
 /* ============ UI ============ */
@@ -904,7 +1081,15 @@ correctTitle:"Fix this chord",correctHint:"Tap the right chord — the correctio
 motor:"Motor",motorFast:"Fast (~80 MB)",motorPrecise:"Precise (~240 MB, slower)",
 guitarBox:"🎸 Guitar box — note & chord you are playing",guitarStart:"Listen to my guitar",guitarStop:"Stop",
 guitarHint:"Play your violão/guitar near the microphone: the note and the chord you are playing appear here, to check by ear. Audio stays on your device.",
-guitarListening:"Listening… play a chord 🎶",matchedLyrics:"✅ Your pasted lyrics were matched to the transcription timing — your words win.",mySong:"My song",detectingLang:"🌎 Detecting the song language…",detectedLang:"🌎 Lyric language: {lang} (locked — change above if wrong, then transcribe again)",lyricsEdit:"Lyrics (check and edit — the chords above update as you type):",noLyricsYet:"📝 The lyrics are not written here yet. Upload the audio file and they are transcribed automatically from the file — or paste/type the lyrics in the lyrics box. As soon as they exist, the words appear written below the chords here, in the full-lyrics box, and in the PDFs."},
+guitarListening:"Listening… play a chord 🎶",matchedLyrics:"✅ Your pasted lyrics were matched to the transcription timing — your words win.",mySong:"My song",detectingLang:"🌎 Detecting the song language…",detectedLang:"🌎 Lyric language: {lang} (locked — change above if wrong, then transcribe again)",lyricsEdit:"Lyrics (check and edit — the chords above update as you type):",noLyricsYet:"📝 The lyrics are not written here yet. Upload the audio file and they are transcribed automatically from the file — or paste/type the lyrics in the lyrics box. As soon as they exist, the words appear written below the chords here, in the full-lyrics box, and in the PDFs.",
+practiceH:"🎯 Practice — metronome & repeat section",practiceHint:"Study the tricky part: set A and B while it plays, loop it, slow it down in the tools.",
+metroStart:"▶ Metronome",metroStop:"⏸ Metronome",setA:"📍 Set A here",setB:"📍 Set B here",
+loopStart:"🔁 Repeat A–B",loopStop:"⏹ Stop repeating",loopClear:"Clear",loopStatus:"🔁 Repeating {a} – {b}",
+keyTrackH:"🎼 Key over time — tap a section to jump there",
+keyWhole:"One key the whole song: {key} (confidence {conf}% — estimate, trust your ear).",
+keyChangesNote:"⤴ This song changes key! Each section shows its key and confidence — an estimate from the detected chords, check by ear.",
+keyChange:"⤴ Key change: {key} from {time} (confidence {conf}% — estimate, check by ear)",
+keyJourney:"Key: {journey}"},
 pt:{tagline:"Jogue qualquer música — sua, feita com IA, qualquer uma — e veja cifras, tom, andamento e letra em sincronia, com a teoria musical explicada para iniciante. Tudo é analisado localmente no seu navegador: grátis, privado, sem upload.",
 drop:"🎵 Arraste um arquivo de áudio aqui (mp3, wav, ogg…)",choose:"Escolher música",orDemo:"ou teste uma demonstração:",
 privacy:"🔒 Seu arquivo nunca sai do aparelho. A análise é honesta: as cifras são estimadas do áudio — confie no medidor de confiança e use o ouvido como juiz final.",
@@ -952,7 +1137,15 @@ correctTitle:"Corrigir este acorde",correctHint:"Toque no acorde certo — a cor
 motor:"Motor",motorFast:"Rápido (~80 MB)",motorPrecise:"Preciso (~240 MB, mais lento)",
 guitarBox:"🎸 Caixinha do violão — nota e acorde que você está tocando",guitarStart:"Ouvir meu violão",guitarStop:"Parar",
 guitarHint:"Toque seu violão/guitarra perto do microfone: a nota e o acorde que você está tocando aparecem aqui, para conferir de ouvido. O áudio fica no seu aparelho.",
-guitarListening:"Ouvindo… toque um acorde 🎶",matchedLyrics:"✅ Sua letra colada foi batida com o tempo da transcrição — suas palavras vencem.",mySong:"Minha música",detectingLang:"🌎 Detectando o idioma da música…",detectedLang:"🌎 Idioma da letra: {lang} (travado — troque acima se errar e transcreva de novo)",lyricsEdit:"Letra (confira e edite — as cifras acima atualizam enquanto digita):",noLyricsYet:"📝 A letra ainda não está escrita aqui. Suba o arquivo de áudio e ela é transcrita automaticamente do arquivo — ou cole/digite a letra na caixa da letra. Assim que ela existir, as palavras aparecem escritas abaixo das cifras aqui, na caixa da letra completa e nos PDFs."}};
+guitarListening:"Ouvindo… toque um acorde 🎶",matchedLyrics:"✅ Sua letra colada foi batida com o tempo da transcrição — suas palavras vencem.",mySong:"Minha música",detectingLang:"🌎 Detectando o idioma da música…",detectedLang:"🌎 Idioma da letra: {lang} (travado — troque acima se errar e transcreva de novo)",lyricsEdit:"Letra (confira e edite — as cifras acima atualizam enquanto digita):",noLyricsYet:"📝 A letra ainda não está escrita aqui. Suba o arquivo de áudio e ela é transcrita automaticamente do arquivo — ou cole/digite a letra na caixa da letra. Assim que ela existir, as palavras aparecem escritas abaixo das cifras aqui, na caixa da letra completa e nos PDFs.",
+practiceH:"🎯 Estudar — metrônomo e repetir trecho",practiceHint:"Estude a parte difícil: marque A e B enquanto toca, repita em loop e diminua a velocidade nas ferramentas.",
+metroStart:"▶ Metrônomo",metroStop:"⏸ Metrônomo",setA:"📍 Marcar A aqui",setB:"📍 Marcar B aqui",
+loopStart:"🔁 Repetir A–B",loopStop:"⏹ Parar de repetir",loopClear:"Limpar",loopStatus:"🔁 Repetindo {a} – {b}",
+keyTrackH:"🎼 Tom ao longo da música — toque num trecho para pular para ele",
+keyWhole:"Um tom só a música inteira: {key} (confiança {conf}% — estimativa, confie no ouvido).",
+keyChangesNote:"⤴ Esta música muda de tom! Cada trecho mostra o tom e a confiança — estimativa a partir das cifras detectadas, confira de ouvido.",
+keyChange:"⤴ Mudança de tom: {key} a partir de {time} (confiança {conf}% — estimativa, confira de ouvido)",
+keyJourney:"Tom: {journey}"}};
 let lang="en";const T=()=>I18N[lang];
 function applyLang(){document.querySelectorAll("[data-i]").forEach(el=>el.textContent=T()[el.dataset.i]||"");
   document.querySelectorAll("[data-i-ph]").forEach(el=>el.placeholder=T()[el.dataset.iPh]||"");
@@ -966,7 +1159,7 @@ function applyLang(){document.querySelectorAll("[data-i]").forEach(el=>el.textCo
 let fillingLyrics=false;
 $("lyricsIn").addEventListener("input",()=>{if(!fillingLyrics)lyricTimes=null;renderCifra()});renderDetectedLang();
   renderTranscribeStatus();
-  renderField();renderLibrary();renderSheet();renderCifra();updateStage(true)}
+  renderField();renderLibrary();renderSheet();renderCifra();renderKeyTrack();syncPractice();updateStage(true)}
 document.getElementById("langBtn").onclick=()=>{lang=lang==="en"?"pt":"en";applyLang()};
 
 /* player state */
@@ -987,8 +1180,8 @@ function stop(){offset=pos();stopSrc();playing=false;$("playBtn").textContent="�
 $("playBtn").onclick=()=>playing?stop():play(offset>=buffer.duration?0:offset);
 $("backBtn").onclick=()=>{const p=Math.max(0,pos()-5);playing?play(p):(offset=p,updateStage())};
 $("speed").onchange=()=>{if(playing)play(pos())};
-$("trUp").onclick=()=>{transpose++;$("trVal").textContent=transpose;renderTimeline();renderSheet();renderCifra();updateStage(true)};
-$("trDown").onclick=()=>{transpose--;$("trVal").textContent=transpose;renderTimeline();renderSheet();renderCifra();updateStage(true)};
+$("trUp").onclick=()=>{transpose++;$("trVal").textContent=transpose;renderTimeline();renderSheet();renderCifra();renderKeyTrack();updateStage(true)};
+$("trDown").onclick=()=>{transpose--;$("trVal").textContent=transpose;renderTimeline();renderSheet();renderCifra();renderKeyTrack();updateStage(true)};
 $("prog").onclick=e=>{if(!buffer)return;const r=e.target.getBoundingClientRect();
   const p=(e.clientX-r.left)/r.width*buffer.duration;playing?play(p):(offset=p,updateStage())};
 
@@ -1004,7 +1197,10 @@ function loadSamples(samples,sr,name,autoTranscribe){
     $("stBpm").textContent=analysis.bpm||"—";
     $("stConf").textContent=analysis.confidence+"%";
     $("fieldKey").value=analysis.key.root;$("fieldMode").value=analysis.key.mode;renderField();
-    renderTimeline();renderSheet();renderCifra();
+    /* practice tools start ready: metronome on the song's BPM, loop A–B preset */
+    if(analysis.bpm){$("metroBpm").value=analysis.bpm;$("practiceMetroBpm").value=analysis.bpm}
+    setLoop(0,Math.min(8,analysis.duration),false);
+    renderTimeline();renderSheet();renderCifra();renderKeyTrack();syncPractice();
     $("status").textContent="🎵 "+name+" — "+T().ready;
     updateStage(true);
     /* Wilson's flow: uploading the file transcribes the lyrics from the
@@ -1013,7 +1209,8 @@ function loadSamples(samples,sr,name,autoTranscribe){
     if(autoTranscribe)setTimeout(()=>startFileTranscription(true),350);
   },30);
 }
-const DEMOS=[["C","G","Am","F","C","G","Am","F"],["G","D","Em","C","G","D","Em","C"],["Am","F","C","G","Am","F","C","G"]];
+const DEMOS=[["C","G","Am","F","C","G","Am","F"],["G","D","Em","C","G","D","Em","C"],["Am","F","C","G","Am","F","C","G"],
+["C","G","Am","F","C","G","Am","F","D","A","Bm","G","D","A","Bm","G"]]; /* demo 4 changes key C→D halfway */
 document.querySelectorAll("[data-demo]").forEach(b=>b.onclick=()=>{
   const d=generateDemo(DEMOS[+b.dataset.demo],100,22050);loadSamples(d.samples,d.sr,T().demoName)});
 async function loadFile(file){try{ensureCtx();$("status").textContent=T().analyzing;
@@ -1043,6 +1240,10 @@ function updateStage(force){
   $("stTime").textContent=fmt(p)+" / "+fmt(buffer.duration);
   $("prog").value=buffer.duration?100*p/buffer.duration:0;
   highlightPlayAlong(p);
+  const ksegs=currentKeySegments(),ksec=keyAtTime(ksegs,p);
+  if(ksec)$("stKey").textContent=keyLabel(ksec)+(ksegs.length>1?" ⤴":"");
+  document.querySelectorAll(".keySeg").forEach((el,j)=>
+    el.classList.toggle("on",!!ksegs[j]&&p>=ksegs[j].start-0.01&&p<ksegs[j].end));
   if(i===lastSeg&&!force)return;lastSeg=i;
   document.querySelectorAll(".seg").forEach((el,j)=>el.classList.toggle("on",j===i));
   const seg=analysis.segments[i],next=analysis.segments[i+1];
@@ -1050,16 +1251,25 @@ function updateStage(force){
   $("nowChord").textContent=name;
   $("nextChord").textContent=next?T().next+": "+transposeChord(next.chord,transpose):"";
   $("diagram").innerHTML=seg?diagramSVG(name):"";
-  if(seg){const f=chordFunction(seg.chord,analysis.key.root,analysis.key.mode);
+  if(seg){const ks=keyAtTime(currentKeySegments(),p)||analysis.key;
+    const f=chordFunction(seg.chord,ks.root,ks.mode);
     $("theory").textContent=f?`${f.degree} · ${T()[f.func]} — ${T()["func"+f.func[0].toUpperCase()+f.func.slice(1)]}`:T().funcOut}
 }
 function tick(){cancelAnimationFrame(raf);
   const step=()=>{if(!playing)return;
-    if($("loopOn").checked&&pos()>=$("loopB").value){play(+$("loopA").value);return}
+    if(loopShouldRestart(pos(),+$("loopA").value,+$("loopB").value,$("loopOn").checked)){play(+$("loopA").value);return}
     updateStage();raf=requestAnimationFrame(step)};
   raf=requestAnimationFrame(step)}
 /* sheet music */
-function sheetLabels(){return{title:(songName||T().mySong)+" — "+T().sheetTitle,key:T().key,confidence:T().confidence,mode:T()[analysis.key.mode]}}
+function sheetLabels(){
+  const ksegs=currentKeySegments();
+  const labels={title:(songName||T().mySong)+" — "+T().sheetTitle,key:T().key,confidence:T().confidence,mode:T()[analysis.key.mode]};
+  if(ksegs.length>1){
+    labels.keyJourney=T().keyJourney.replace("{journey}",
+      ksegs.map((s,i)=>keyLabel(s)+(i?" ("+fmt(s.start)+")":"")).join(" → "));
+    labels.keyChanges=ksegs.slice(1).map(s=>({at:s.start,label:keyLabel(s)+" · "+fmt(s.start)}));
+  }
+  return labels}
 function renderSheet(){const card=$("sheetCard");if(!analysis){card.hidden=true;return}
   card.hidden=false;$("sheetOut").innerHTML=sheetSVG(analysis,transpose,sheetLabels())}
 $("sheetPdf").onclick=()=>{if(!analysis)return;
@@ -1079,25 +1289,39 @@ function cifraHTML(){
   const keyName=NOTES[((analysis.key.root+transpose)%12+12)%12];
   const lines=buildCifraLines($("lyricsIn").value,analysis.segments,analysis.duration,transpose,lyricTimes);
   const hasLyrics=lines.some(l=>l.text&&!l.section);
+  const ksegs=currentKeySegments(),changes=ksegs.slice(1);
+  const marker=s=>`<div class="keychange">${escapeHtml(T().keyChange
+    .replace("{key}",keyLabel(s)).replace("{time}",fmt(s.start))
+    .replace("{conf}",s.confidence))}</div>`;
   let body="";
   if(hasLyrics){
+    const pending=changes.slice();
     body=lines.map(l=>{
-      if(l.section)return `<div class="sec">${escapeHtml(l.text)}</div>`;
-      if(!l.text)return `<div style="height:14px"></div>`;
+      let pre="";
+      if(l.text&&!l.section)
+        while(pending.length&&pending[0].start<(l.t1||0))pre+=marker(pending.shift());
+      if(l.section)return pre+`<div class="sec">${escapeHtml(l.text)}</div>`;
+      if(!l.text)return pre+`<div style="height:14px"></div>`;
       const chords=l.chords.map(c=>`<span style="left:${c.left.toFixed(1)}%" data-seg="${c.seg}" data-start="${c.start}">${escapeHtml(c.chord)}</span>`).join("");
-      return `<div class="ln2" data-t0="${l.t0||0}" data-t1="${l.t1||0}"><div class="chords">${chords}</div><div class="lyr">${escapeHtml(l.text)}</div></div>`;
-    }).join("");
+      return pre+`<div class="ln2" data-t0="${l.t0||0}" data-t1="${l.t1||0}"><div class="chords">${chords}</div><div class="lyr">${escapeHtml(l.text)}</div></div>`;
+    }).join("")+pending.map(marker).join("");
   }else{
     const prog=analysis.segments.map(seg=>transposeChord(seg.chord,transpose));
     const rows=[];for(let i=0;i<prog.length;i+=4)rows.push(prog.slice(i,i+4));
-    body=`<div class="sec">[${T().instrumental}]</div>`+rows.map(r=>
-      `<div class="ln2"><div class="lyr">${r.map(c=>`<b style="color:#d40000">${escapeHtml(c)}</b>`).join(" &nbsp;|&nbsp; ")}</div></div>`).join("")
+    body=`<div class="sec">[${T().instrumental}]</div>`+rows.map((r,ri)=>{
+      const rowStart=analysis.segments[ri*4]?analysis.segments[ri*4].start:0;
+      const rowEnd=analysis.segments[Math.min(analysis.segments.length-1,ri*4+3)];
+      const pre=changes.filter(s=>s.start>=rowStart-0.01&&rowEnd&&s.start<rowEnd.end).map(marker).join("");
+      return pre+`<div class="ln2"><div class="lyr">${r.map(c=>`<b style="color:#d40000">${escapeHtml(c)}</b>`).join(" &nbsp;|&nbsp; ")}</div></div>`;
+    }).join("")
       +`<div class="nolyric">${escapeHtml(T().noLyricsYet)}</div>`;
   }
   const diags=usedChords(analysis.segments,transpose).map(c=>
     `<div class="d">${diagramSVG(c,true)}</div>`).join("");
   return `<div class="folha"><div class="batida">${T().batida}<br><b>♩ = ${analysis.bpm||"—"} BPM</b><br>4/4</div>
-<h3>${title}</h3><div class="meta">${T().keyOf}: <b>${keyName} ${T()[analysis.key.mode]}</b> · ${T().confidence}: ${analysis.confidence}%</div>
+<h3>${title}</h3><div class="meta">${T().keyOf}: <b>${ksegs.length>1
+  ?ksegs.map((s,i)=>escapeHtml(keyLabel(s))+(i?" ("+fmt(s.start)+")":"")).join(" → ")
+  :keyName+" "+T()[analysis.key.mode]}</b> · ${T().confidence}: ${analysis.confidence}%</div>
 ${body}<div class="diags">${diags}</div></div>`;
 }
 function renderCifra(){const card=$("cifraCard");if(!analysis){card.hidden=true;return}
@@ -1115,6 +1339,7 @@ $("cifraPdf").onclick=()=>{if(!analysis)return;
 .folha .chords span{position:absolute;color:#d40000;font-weight:800;font-family:system-ui,sans-serif;font-size:19px;white-space:nowrap}
 .folha .lyr{font-size:21px;line-height:1.35;white-space:pre-wrap}
 .folha .diags{display:flex;flex-wrap:wrap;gap:14px;margin-top:26px;border-top:1px solid #eee;padding-top:16px}
+.folha .keychange{margin:18px 0 4px;padding:8px 12px;border:2px solid #b3005e;border-radius:10px;color:#b3005e;font-family:system-ui,sans-serif;font-weight:800;font-size:17px;background:#fff0f7}
 p{color:#555;font-size:13px}@media print{body{margin:10mm}}</style></head><body>${cifraHTML()}
 <p>${T().cifraHint}</p><p>CifraViva 🎸 ChordFlow — ludwil-agent.github.io/cifraviva-chordflow</p>
 <script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
@@ -1442,17 +1667,99 @@ $("fieldKey").onchange=renderField;$("fieldMode").onchange=renderField;
 /* library */
 function renderLibrary(){const chords=["C","D","E","F","G","A","B","Am","Bm","Cm","Dm","Em","Fm","Gm","F#","F#m","C#m","G#m","A#","D#m"];
   $("library").innerHTML=chords.map(c=>`<div class="c">${diagramSVG(c)}</div>`).join("")}
-/* metronome */
+/* ---- key over time + practice bar (metronome & loop, Mateus's tools
+   big and visible in play-along mode; Ryan's key changes) ---- */
+let keySegCache={segs:null,value:[]};
+function currentKeySegments(){
+  if(!analysis)return[];
+  if(keySegCache.segs!==analysis.segments)
+    keySegCache={segs:analysis.segments,value:detectKeySegments(analysis.segments)};
+  return keySegCache.value;
+}
+function keyLabel(sec){
+  return NOTES[((sec.root+transpose)%12+12)%12]+" "+T()[sec.mode];
+}
+function renderKeyTrack(){
+  const wrap=$("keyTrackWrap");if(!wrap)return;
+  const ksegs=currentKeySegments();
+  if(!analysis||!ksegs.length){wrap.hidden=true;return}
+  wrap.hidden=false;
+  $("keyTrack").innerHTML=ksegs.map((s,i)=>
+    `<div class="keySeg${i%2?" alt":""}" data-ks="${i}" style="flex-grow:${Math.max(1,s.end-s.start)}"
+      title="${escapeHtml(keyLabel(s))} · ${fmt(s.start)}–${fmt(s.end)} · ${T().confidence} ${s.confidence}%">
+      <b>${i?"⤴ ":""}${escapeHtml(keyLabel(s))}</b>
+      <small>${fmt(s.start)} · ${s.confidence}%</small></div>`).join("");
+  document.querySelectorAll(".keySeg").forEach(el=>el.onclick=()=>{
+    const p=ksegs[+el.dataset.ks].start+0.01;
+    playing?play(p):(offset=p,updateStage(true))});
+  $("keyTrackNote").textContent=ksegs.length>1?T().keyChangesNote
+    :T().keyWhole.replace("{key}",keyLabel(ksegs[0])).replace("{conf}",ksegs[0].confidence);
+}
+/* metronome: one motor, two faces (practice bar + tools) kept in sync */
 let metroTimer=null,beat=0;
-$("metroBtn").onclick=()=>{ensureCtx();
-  if(metroTimer){clearInterval(metroTimer);metroTimer=null;$("metroBtn").textContent="▶";$("metroBeat").textContent="·";return}
-  $("metroBtn").textContent="⏸";beat=0;
-  const click=()=>{const o=actx.createOscillator(),g=actx.createGain();
-    o.frequency.value=beat%4===0?1560:1040;g.gain.setValueAtTime(.25,actx.currentTime);
-    g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+.07);
-    o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.08);
-    $("metroBeat").textContent=(beat%4)+1;beat++};
-  click();metroTimer=setInterval(click,60000/(+$("metroBpm").value||90))};
+function metroBpm(){return Math.max(30,Math.min(240,+$("practiceMetroBpm").value||+$("metroBpm").value||90))}
+function syncPractice(){
+  const on=!!metroTimer;
+  $("practiceMetroBtn").textContent=on?T().metroStop:T().metroStart;
+  $("practiceMetroBtn").classList.toggle("on",on);
+  $("metroBtn").textContent=on?"⏸":"▶";
+  const loopOn=$("loopOn").checked;
+  $("practiceLoopBtn").textContent=loopOn?T().loopStop:T().loopStart;
+  $("practiceLoopBtn").classList.toggle("on",loopOn);
+  $("loopStatus").textContent=loopOn?T().loopStatus
+    .replace("{a}",fmt(+$("loopA").value)).replace("{b}",fmt(+$("loopB").value)):"";
+}
+function metroClick(){
+  const o=actx.createOscillator(),g=actx.createGain();
+  o.frequency.value=beat%4===0?1560:1040;g.gain.setValueAtTime(.25,actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+.07);
+  o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.08);
+  $("metroBeat").textContent=(beat%4)+1;
+  $("practiceBeat").textContent=beatDots(beat);
+  beat++;
+}
+function startMetro(){
+  ensureCtx();stopMetro();beat=0;metroClick();
+  metroTimer=setInterval(metroClick,metroIntervalMs(metroBpm()));syncPractice();
+}
+function stopMetro(){
+  if(metroTimer)clearInterval(metroTimer);
+  metroTimer=null;$("metroBeat").textContent="·";$("practiceBeat").textContent="○○○○";
+  syncPractice();
+}
+function toggleMetro(){metroTimer?stopMetro():startMetro()}
+$("metroBtn").onclick=toggleMetro;
+$("practiceMetroBtn").onclick=toggleMetro;
+function onMetroBpm(from,to){
+  return()=>{$(to).value=$(from).value;
+    if(metroTimer){clearInterval(metroTimer);
+      metroTimer=setInterval(metroClick,metroIntervalMs(metroBpm()))}};
+}
+$("practiceMetroBpm").onchange=onMetroBpm("practiceMetroBpm","metroBpm");
+$("metroBpm").onchange=onMetroBpm("metroBpm","practiceMetroBpm");
+/* repeat-section loop: one state, two faces (practice bar + tools) */
+function setLoop(a,b,on){
+  const v=validateLoop(a,b,buffer?buffer.duration:(analysis?analysis.duration:0));
+  $("loopA").value=v.a;$("loopB").value=v.b;$("loopOn").checked=!!on;
+  $("practiceLoopA").value=v.a;$("practiceLoopB").value=v.b;
+  syncPractice();return v;
+}
+$("setLoopA").onclick=()=>{const p=buffer?pos():0;
+  setLoop(p,Math.max(+$("loopB").value,p+4),$("loopOn").checked)};
+$("setLoopB").onclick=()=>{const p=buffer?pos():8;
+  setLoop(Math.min(+$("loopA").value,Math.max(0,p-4)),p,$("loopOn").checked)};
+$("practiceLoopBtn").onclick=()=>{
+  const turningOn=!$("loopOn").checked;
+  const v=setLoop(+$("practiceLoopA").value,+$("practiceLoopB").value,turningOn);
+  if(turningOn&&buffer&&(pos()<v.a||pos()>=v.b))
+    playing?play(v.a):(offset=v.a,updateStage(true));
+};
+$("clearLoop").onclick=()=>setLoop(0,Math.min(8,analysis?analysis.duration:8),false);
+$("practiceLoopA").onchange=()=>setLoop(+$("practiceLoopA").value,+$("practiceLoopB").value,$("loopOn").checked);
+$("practiceLoopB").onchange=()=>setLoop(+$("practiceLoopA").value,+$("practiceLoopB").value,$("loopOn").checked);
+$("loopA").onchange=()=>setLoop(+$("loopA").value,+$("loopB").value,$("loopOn").checked);
+$("loopB").onchange=()=>setLoop(+$("loopA").value,+$("loopB").value,$("loopOn").checked);
+$("loopOn").onchange=()=>setLoop(+$("loopA").value,+$("loopB").value,$("loopOn").checked);
 /* tuner */
 let tunerOn=false;
 $("tunerBtn").onclick=async()=>{if(tunerOn)return;
@@ -1489,6 +1796,8 @@ $("playAlongBtn").onclick=()=>{
   playAlong=!playAlong;lastLineEl=null;
   $("playAlongBtn").textContent=playAlong?T().playAlongOn:T().playAlong;
   $("playAlongBtn").classList.toggle("primary",playAlong);
+  /* Mateus's study tools, big and right here while playing along */
+  $("practiceBar").hidden=!playAlong;syncPractice();
   if(playAlong&&buffer&&!playing)play(offset>=buffer.duration?0:offset);
   if(!playAlong)document.querySelectorAll("#cifraOut .on").forEach(el=>el.classList.remove("on"));
 };
@@ -1510,7 +1819,7 @@ function openCorrection(idx){
     analysis.segments=applyChordCorrection(analysis.segments,correctSeg,
       transposeChord(picked,-transpose));
     box.hidden=true;lastSeg=-2;
-    renderTimeline();renderSheet();renderCifra();updateStage(true);
+    renderTimeline();renderSheet();renderCifra();renderKeyTrack();updateStage(true);
     $("status").textContent=T().corrected.replace("{chord}",picked);
     if(wasPlaying)play(pos());
   });
@@ -1561,7 +1870,7 @@ $("guitarBtn").onclick=async()=>{
   }catch(e){$("guitarOut").textContent="🎤 ✖";guitarOn=false}
 };
 $("extrasBtn").onclick=()=>{const b=$("extrasBox");b.hidden=!b.hidden;
-  if(!b.hidden){renderField();renderLibrary();renderTimeline();updateStage(true)}};
+  if(!b.hidden){renderField();renderLibrary();renderTimeline();syncPractice();updateStage(true)}};
 applyLang();
 </script>
 </body>
