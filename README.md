@@ -69,3 +69,15 @@ Feedback de músicos, iniciantes e professores é muito bem-vindo! Projeto abert
 **New — practice bar in play-along mode (another beta tester's idea):** tap "🎸 Play along / check" and the **metronome + repeat-section loop** appear big right under the player — no digging in the tools. The metronome starts on the song's BPM with a 4-beat visual; mark **A** and **B** while the song plays ("📍 Set A here"), tap "🔁 Repeat A–B" and study the tricky part on loop (slow it down in the tools). The same controls in the tools stay in sync.
 
 **New — extra cleanup motor for the transcription:** the Whisper motor that downloads to the phone stays; a second motor cleans its writing (punctuation, capitals, stutter/repetition and hallucination removal, broken verses joined). Paste your own lyrics before transcribing and they win — the app only matches them to the transcription timing. Nothing is fetched from the internet. A "Precise" motor option (bigger model, ~240 MB, slower) is there for whoever wants more accuracy.
+
+## License & names
+
+Source code: **[PolyForm Noncommercial License 1.0.0](LICENSE)** — free to
+study, test, use and share for **noncommercial purposes only**; commercial
+use of the code is not permitted under that license.
+
+**CifraViva** and **ChordFlow** are names and creative work of
+**Wilson de Jesus (Ludwil Unity)**, © 2026 — see [NOTICE.md](NOTICE.md).
+The license grants no right to use those names or branding as your own
+product. Want a commercial license or a partnership? Open an issue and let's
+talk.

@@ -108,3 +108,10 @@ Feedback da comunidade (AI Lounge), aprovado por Wilson: Mateus Farha perguntou 
 - **Barra de estudo no modo Tocar junto (pergunta do Mateus)**: metrônomo e repetir trecho já existiam escondidos nas ferramentas; agora, ao ligar "🎸 Tocar junto / conferir", aparece uma **barra grande de estudo** logo embaixo do palco: metrônomo já no BPM da música com pontinhos visuais dos 4 tempos, botões **"📍 Marcar A aqui" / "📍 Marcar B aqui"** enquanto toca, campos A/B, **"🔁 Repetir A–B"** com status visível e limpar. As mesmas ferramentas atrás do botão continuam existindo e **sincronizadas** (um estado só, duas caras); loop inválido (B ≤ A, fora da duração) é corrigido sozinho; ligar o loop fora do trecho pula para o A.
 - Tela enxuta mantida: dois campos (cifra e partitura) com PDFs, resto atrás do botão de ferramentas; idioma da transcrição intacto.
 - Testes (46/46 + regressão 7/7): progressões puras — um tom só (Dó, Lá menor sem virar relativo, Mi menor), C→D com fronteira exata em 19,2s, subida G→A, vizinho C→G terminando na nova tônica, dupla subida C→D→E (3 trechos), subida curta no refrão final, verso/refrão em relativo sem falsa modulação, acorde emprestado sem falsa modulação; áudio sintético das 4 demos (Demo 4 modula C→D detectado, acordes exatos, BPM 100); partitura com jornada e marca no compasso; lógica do metrônomo (intervalo, trava 30–240, pontinhos) e do loop (validação, decisão de reinício); estrutura/fiação da barra e da trilha, textos EN/PT e sintaxe dos dois scripts.
+
+## 2026-12-26 — Proteção de direitos 🔐
+A pedido de Wilson, o projeto foi protegido no mesmo padrão do
+PulseProtein: licença **PolyForm Noncommercial 1.0.0** (uso comercial do
+código proibido sem permissão dele) + `NOTICE.md` declarando nome/marca de
+Wilson de Jesus (Ludwil Unity), © 2026. Licença comercial ou parceria:
+abrir issue no GitHub.
